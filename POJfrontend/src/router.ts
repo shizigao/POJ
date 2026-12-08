@@ -2,6 +2,8 @@ import { createRouter, createWebHistory } from "vue-router";
 import { useAuthStore } from "./stores/auth";
 import LoginView from "./views/LoginView.vue";
 import ProblemListView from "./views/ProblemListView.vue";
+import ProblemDetailView from "./views/ProblemDetailView.vue";
+import SubmissionDetailView from "./views/SubmissionDetailView.vue";
 
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -12,6 +14,18 @@ export const router = createRouter({
       path: "/problems",
       name: "problems",
       component: ProblemListView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: "/problems/:id",
+      name: "problem-detail",
+      component: ProblemDetailView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: "/submissions/:id",
+      name: "submission-detail",
+      component: SubmissionDetailView,
       meta: { requiresAuth: true },
     },
     { path: "/:pathMatch(.*)*", redirect: { name: "problems" } },

@@ -21,3 +21,45 @@ export interface Page<T> {
   total: number;
   records: T[];
 }
+
+
+export interface ProblemExample {
+  input: string
+  output: string
+}
+
+export interface ProblemDetail extends ProblemSummary {
+  statement: string
+  inputDescription: string
+  outputDescription: string
+  timeLimitMs: number
+  memoryLimitMb: number
+  examples: ProblemExample[]
+}
+
+export type SubmissionStatus =
+  | 'PENDING'
+  | 'RUNNING'
+  | 'AC'
+  | 'WA'
+  | 'CE'
+  | 'RE'
+  | 'TLE'
+  | 'OLE'
+  | 'SYSTEM_ERROR'
+
+export interface SubmissionCreated {
+  id: string
+  status: SubmissionStatus
+}
+
+export interface SubmissionSummary extends SubmissionCreated {
+  problemId: string
+  language: string
+  createdAt: string
+}
+
+export interface SubmissionDetail {
+  submission: SubmissionSummary
+  sourceCode: string
+}

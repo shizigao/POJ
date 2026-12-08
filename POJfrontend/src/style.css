@@ -123,3 +123,77 @@ h1 {
   justify-content: flex-end;
   margin-top: 1rem;
 }
+
+.workbench {
+  display: grid;
+  gap: 1rem;
+}
+
+.workbench-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.workbench h2 {
+  font-size: 1.2rem;
+  margin: 1.1rem 0 0.45rem;
+}
+
+.workbench h3 {
+  font-size: 0.95rem;
+  margin-bottom: 0.4rem;
+}
+
+.task-meta {
+  color: #375650;
+}
+
+.task-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.code-form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.source-editor,
+.code-block {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  tab-size: 4;
+  border: 1px solid #dce5df;
+  border-radius: 8px;
+  padding: 0.75rem;
+  background: #f4f7f5;
+  color: inherit;
+}
+
+.source-editor {
+  width: 100%;
+  resize: vertical;
+}
+
+.code-block {
+  overflow-x: auto;
+}
+
+.result-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.judge-status {
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .workbench-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

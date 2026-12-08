@@ -105,26 +105,24 @@ function changePage(nextPage: number) {
             <tbody>
               <tr v-for="problem in result.records" :key="problem.id">
                 <td>{{ problem.id }}</td>
-                <td>{{ problem.title }}</td>
+                <td>
+                  <RouterLink :to="{
+                    name: 'problem-detail',
+                    params: { id: problem.id },
+                    query: page > 1 ? { page: String(page) } : {},
+                  }">
+                    {{ problem.title }}
+                  </RouterLink>
+                </td>
               </tr>
             </tbody>
           </table>
           <nav class="pagination" aria-label="题库分页">
-            <button
-              type="button"
-              class="secondary"
-              :disabled="page <= 1"
-              @click="changePage(page - 1)"
-            >
+            <button type="button" class="secondary" :disabled="page <= 1" @click="changePage(page - 1)">
               上一页
             </button>
             <span>第 {{ page }} / {{ pageCount }} 页 · 共 {{ result.total }} 题</span>
-            <button
-              type="button"
-              class="secondary"
-              :disabled="page >= pageCount"
-              @click="changePage(page + 1)"
-            >
+            <button type="button" class="secondary" :disabled="page >= pageCount" @click="changePage(page + 1)">
               下一页
             </button>
           </nav>
