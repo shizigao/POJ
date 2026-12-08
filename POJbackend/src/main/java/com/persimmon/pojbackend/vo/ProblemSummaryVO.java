@@ -1,2 +1,3 @@
-package com.persimmon.pojbackend.vo;public class ProblemSummaryVO {
-}
+package com.persimmon.pojbackend.vo;
+
+public record ProblemSummaryVO(String id, String title) {}

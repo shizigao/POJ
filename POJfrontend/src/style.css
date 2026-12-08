@@ -1,0 +1,125 @@
+:root {
+  font-family: system-ui, "Microsoft YaHei", sans-serif;
+  color: #162522;
+  background: #f4f7f5;
+  line-height: 1.55;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+a { color: #195c49; }
+
+button, input { font: inherit; }
+
+button {
+  border: 1px solid #195c49;
+  border-radius: 8px;
+  padding: 0.55rem 0.9rem;
+  background: #195c49;
+  color: white;
+  cursor: pointer;
+}
+
+button.secondary {
+  background: white;
+  color: #195c49;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid #4f8f7c;
+  outline-offset: 3px;
+}
+
+.site-header {
+  border-bottom: 1px solid #dce5df;
+  background: white;
+}
+
+.header-inner, .page-shell {
+  width: min(100% - 2rem, 62rem);
+  margin-inline: auto;
+}
+
+.header-inner, .account, .pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.header-inner { min-height: 4rem; }
+
+.header-inner a { text-decoration: none; }
+
+.brand {
+  font-size: 1.2rem;
+  font-weight: 750;
+}
+
+.account { margin-inline-start: auto; }
+
+.page-shell { padding-block: 2rem; }
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.6rem;
+}
+
+.panel {
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid #dce5df;
+  border-radius: 12px;
+  background: white;
+}
+
+.login-panel {
+  max-width: 27rem;
+  margin-inline: auto;
+}
+
+.login-form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.login-form input {
+  min-width: 0;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid #9cac9f;
+  border-radius: 8px;
+  color: inherit;
+}
+
+.login-form button { margin-top: 0.4rem; }
+
+.error { color: #9b2929; }
+
+.notice { color: #375650; }
+
+.problem-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.problem-table th, .problem-table td {
+  padding: 0.7rem 0.5rem;
+  border-bottom: 1px solid #e3ebe6;
+}
+
+.problem-table th:first-child { width: 7rem; }
+
+.problem-table td:last-child { overflow-wrap: anywhere; }
+
+.pagination {
+  justify-content: flex-end;
+  margin-top: 1rem;
+}

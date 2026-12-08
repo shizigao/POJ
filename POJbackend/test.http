@@ -1,0 +1,104 @@
+### 注册，预期 201。用同一用户名再执行一次，预期 409
+POST http://localhost:8080/api/auth/register
+Content-Type: application/json
+
+{"username":"poj_admin","password":"1234"}
+
+### 登录，预期 200。把密码换成另一个有效格式的错误密码，预期 401
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{"username":"poj_userA","password":"1234"}
+
+### 查询当前用户，预期 200，响应中没有 password 字段
+GET http://localhost:8080/api/auth/me
+Authorization: Bearer {{userTokenA}}
+
+### 1. 管理员创建，预期 201
+POST http://localhost:8080/api/admin/problems
+Authorization: Bearer eyJraWQiOiJ2VnJPS0xUcC0tN3BocXItS0lHMk1uaHlwWTk1Q0hvV0dSblJxM0s4UUpRIiwiYWxnIjoiSFMyNTYifQ.eyJpc3MiOiJwb2otYmFja2VuZCIsInN1YiI6IjIiLCJyb2xlIjoiQURNSU4iLCJleHAiOjE3OTYzMTE4MzEsImlhdCI6MTc5NjMxMDAzMX0.Ki5_KziRzrR3FPUHZD0hKNVykciCVR5XKXncxXgjlgk
+Content-Type: application/json
+
+{
+  "title": "A + B",
+  "statement": "给定两个整数，输出它们的和。",
+  "inputDescription": "一行包含两个以空格分隔的整数。",
+  "outputDescription": "输出两个整数的和。",
+  "timeLimitMs": 1000,
+  "memoryLimitMb": 128,
+  "testCases": [
+    { "sample": true, "input": "2 3\n", "expectedOutput": "5\n" },
+    { "sample": false, "input": "-100 7\n", "expectedOutput": "-93\n" }
+  ]
+}
+
+### 2. 管理员查看草稿，预期 200，testCases 有两条
+GET http://localhost:8080/api/admin/problems/{{problemId}}
+Authorization: Bearer {{adminToken}}
+
+### 3. 普通用户查看管理详情，预期 403
+GET http://localhost:8080/api/admin/problems/{{problemId}}
+Authorization: Bearer {{userTokenA}}
+
+
+
+### 5. 管理员发布，两次均预期 204
+POST http://localhost:8080/api/admin/problems/{{problemId}}/publish
+Authorization: Bearer {{userTokenA}}
+
+### 6. 普通用户查看发布后的题目，预期 200，examples 只有一条
+GET http://localhost:8080/api/problems/{{problemId}}
+Authorization: Bearer {{userTokenA}}
+
+
+
+
+### 普通题目列表，预期 200，只有已发布题目
+GET http://localhost:8080/api/problems?page=1&size=1
+Authorization: Bearer {{userTokenA}}
+
+### 管理员草稿列表，预期 200，只有 DRAFT
+GET http://localhost:8080/api/admin/problems?page=1&size=1&status=DRAFT
+Authorization: Bearer {{adminToken}}
+
+### 分页参数非法，预期 400
+GET http://localhost:8080/api/problems?page=0&size=101
+Authorization: Bearer {{userTokenA}}
+
+### 用户 A 提交，预期 201、PENDING 和指向详情的 Location 响应头
+POST http://localhost:8080/api/problems/{{problemId}}/submissions
+Authorization: Bearer {{userTokenA}}
+Content-Type: application/json
+
+{
+  "language": "JAVA",
+  "sourceCode": "public class Main {\n    public static void main(String[] args) {\n        System.out.println(5);\n    }\n}\n"
+}
+
+### 用户 A 查看自己的列表，预期 200，包含刚提交的记录，摘要没有 sourceCode
+GET http://localhost:8080/api/submissions?page=1&size=20
+Authorization: Bearer {{userTokenA}}
+
+### 用户 A 查看提交详情，预期 200，源码的缩进和换行保留
+GET http://localhost:8080/api/submissions/{{submissionId}}
+Authorization: Bearer {{userTokenA}}
+
+### 用户 B 查看 A 的详情，预期 404
+GET http://localhost:8080/api/submissions/{{submissionId}}
+Authorization: Bearer {{userTokenB}}
+
+
+### 正确的 A + B 提交
+POST http://localhost:8080/api/problems/{{problemId}}/submissions
+Authorization: Bearer {{userTokenA}}
+Content-Type: application/json
+
+{
+  "language": "JAVA",
+  "sourceCode": "import java.util.Scanner;\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        System.out.println(sc.nextInt() + sc.nextInt());\n    }\n}\n"
+}
+
+### 轮询详情，观察 submission.status 最终为 AC
+GET http://localhost:8080/api/submissions/{{submissionId}}
+Authorization: Bearer {{userTokenA}}
+

@@ -1,2 +1,12 @@
-package com.persimmon.pojbackend.vo;public class LoginVO {
+package com.persimmon.pojbackend.vo;
+
+import lombok.*;
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+public class LoginVO {
+    String accessToken;
+    long expiresIn;
+
 }
