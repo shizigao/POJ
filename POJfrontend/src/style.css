@@ -197,3 +197,107 @@ h1 {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+
+.submission-list-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.submission-list-heading h1 {
+  margin: 0;
+}
+
+.submission-table-scroll {
+  overflow-x: auto;
+}
+
+.submission-table-scroll time {
+  white-space: nowrap;
+}
+
+.admin-filter,
+.admin-actions,
+.admin-limits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.admin-filter select {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+}
+
+.admin-action-link {
+  padding: 0.5rem 0.8rem;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  text-decoration: none;
+}
+
+.admin-form,
+.admin-fields,
+.admin-test-case {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.admin-fields {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.admin-fields legend {
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+}
+
+.admin-form input:not([type="checkbox"]),
+.admin-form textarea {
+  width: 100%;
+  border: 1px solid #9cac9f;
+  border-radius: 8px;
+  padding: 0.55rem 0.65rem;
+  font: inherit;
+  color: inherit;
+  background: white;
+}
+
+.admin-form textarea { resize: vertical; }
+
+.admin-form .admin-test-case textarea {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.admin-limits > div {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.admin-test-case {
+  min-width: 0;
+  padding-block: 0.8rem;
+  border-top: 1px solid #dce5df;
+}
+
+.admin-test-case h2,
+.admin-test-case h3,
+.admin-test-case p,
+.admin-test-case pre {
+  margin: 0;
+}
+
+.admin-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.admin-form button { justify-self: start; }

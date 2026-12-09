@@ -4,20 +4,10 @@ import { RouterLink, useRoute } from 'vue-router'
 import { ApiError, requestJson } from '../api/http'
 import type { SubmissionDetail, SubmissionStatus } from '../api/types'
 import { useAuthStore } from '../stores/auth'
+import { pageQuery, readPage } from '../utils/pageQuery'
+import { submissionStatusLabel } from '../utils/submissionStatus'
 
 const POLL_DELAY_MS = 1500
-
-const STATUS_LABELS: Record<SubmissionStatus, string> = {
-    PENDING: '等待判题',
-    RUNNING: '正在判题',
-    AC: '答案正确',
-    WA: '答案错误',
-    CE: '编译错误',
-    RE: '运行错误',
-    TLE: '运行超时',
-    OLE: '输出超限',
-    SYSTEM_ERROR: '判题系统错误',
-}
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -31,6 +21,7 @@ const submissionId = computed(() =>
     typeof route.params.id === 'string' ? route.params.id : '',
 )
 const listQuery = computed(() => ({ page: route.query.page }))
+const submissionListQuery = computed(() => pageQuery(readPage(route.query.submissionPage)))
 const status = computed(() => detail.value?.submission.status)
 
 function isInProgress(value: SubmissionStatus | undefined) {
@@ -92,6 +83,7 @@ watch(
 <template>
     <section class="workbench" aria-labelledby="submission-title">
         <nav class="result-links" aria-label="提交详情导航">
+            <RouterLink :to="{ name: 'submissions', query: submissionListQuery }">返回我的提交</RouterLink>
             <RouterLink :to="{ name: 'problems', query: listQuery }">返回题库</RouterLink>
             <RouterLink v-if="detail" :to="{
                 name: 'problem-detail',
@@ -112,7 +104,7 @@ watch(
 
             <template v-if="detail && status">
                 <p class="judge-status" role="status">
-                    {{ STATUS_LABELS[status] ?? status }} · {{ status }}
+                    {{ submissionStatusLabel(status) }} · {{ status }}
                 </p>
                 <p class="task-meta">
                     {{ detail.submission.language }} · {{ detail.submission.createdAt.replace('T', ' ') }}
