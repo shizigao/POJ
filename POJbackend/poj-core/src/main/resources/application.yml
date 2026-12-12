@@ -7,7 +7,9 @@ spring:
     username: root
     password: ${DB_PASSWORD}
   config:
-    import: "optional:file:./.env[.properties]"
+    import:
+      - "optional:file:./.env[.properties]"
+      - "optional:file:../judge-local.properties"
 
 app:
   jwt:

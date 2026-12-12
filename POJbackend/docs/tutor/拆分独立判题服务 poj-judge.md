@@ -21,11 +21,12 @@
 
 ## 二、新建独立的 Maven 项目
 
-按 `poj-gateway` 的目录方式新建 `POJbackend/poj-judge/`。在 IDE 里把它的 `pom.xml` 加载为一个 Maven 项目，JDK 选 21。下面路径以 `POJbackend/` 为起点。
+按 `poj-gateway` 的目录方式新建 `POJbackend/poj-judge/`。在 IDEA 的 Maven 面板导入 `POJbackend/pom.xml` 并刷新，Maven 会从聚合 POM 加载三个模块。JDK 选 21。下面路径以 `POJbackend/` 为起点。
 
 ```text
 POJbackend/
-├── pom.xml                              Core
+├── pom.xml                              Maven 聚合 POM
+├── poj-core/
 ├── poj-gateway/
 └── poj-judge/
     ├── pom.xml
@@ -171,78 +172,78 @@ public record JudgeResultRequest(UUID claimToken, JudgeVerdict status) {}
 新建 `client/InternalJudgeClient.java`。
 
 ```java
-package com.persimmon.pojjudge.client;
+    package com.persimmon.pojjudge.client;
 
-import com.persimmon.pojjudge.dto.JudgeResultRequest;
-import com.persimmon.pojjudge.dto.JudgeTask;
-import java.net.http.HttpClient;
-import java.time.Duration;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
+    import com.persimmon.pojjudge.dto.JudgeResultRequest;
+    import com.persimmon.pojjudge.dto.JudgeTask;
+    import java.net.http.HttpClient;
+    import java.time.Duration;
+    import org.springframework.beans.factory.annotation.Value;
+    import org.springframework.http.HttpStatus;
+    import org.springframework.http.MediaType;
+    import org.springframework.http.ResponseEntity;
+    import org.springframework.http.client.JdkClientHttpRequestFactory;
+    import org.springframework.stereotype.Component;
+    import org.springframework.web.client.RestClient;
+    import org.springframework.web.client.RestClientException;
 
-@Component
-public class InternalJudgeClient {
-    private static final String TASKS = "/internal/judge/tasks";
+    @Component
+    public class InternalJudgeClient {
+        private static final String TASKS = "/internal/judge/tasks";
 
-    private final RestClient http;
+        private final RestClient http;
 
-    public InternalJudgeClient(
-            RestClient.Builder builder,
-            @Value("${poj.judge.core-base-url}") String baseUrl,
-            @Value("${poj.judge.service-token}") String serviceToken) {
-        if (serviceToken.isBlank()) {
-            throw new IllegalArgumentException("POJ_JUDGE_SERVICE_TOKEN must be set");
+        public InternalJudgeClient(
+                RestClient.Builder builder,
+                @Value("${poj.judge.core-base-url}") String baseUrl,
+                @Value("${poj.judge.service-token}") String serviceToken) {
+            if (serviceToken.isBlank()) {
+                throw new IllegalArgumentException("POJ_JUDGE_SERVICE_TOKEN must be set");
+            }
+
+            HttpClient transport = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(2))
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .build();
+            JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(transport);
+            requestFactory.setReadTimeout(Duration.ofSeconds(5));
+
+            this.http = builder
+                    .baseUrl(baseUrl)
+                    .requestFactory(requestFactory)
+                    .defaultHeaders(headers -> headers.setBearerAuth(serviceToken))
+                    .build();
         }
 
-        HttpClient transport = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofSeconds(2))
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(transport);
-        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+        public JudgeTask claim() {
+            ResponseEntity<JudgeTask> response = http.post()
+                    .uri(TASKS + "/claim")
+                    .accept(MediaType.APPLICATION_JSON)
+                    .retrieve()
+                    .toEntity(JudgeTask.class);
+            if (response.getStatusCode() == HttpStatus.NO_CONTENT) {
+                return null;
+            }
 
-        this.http = builder
-                .baseUrl(baseUrl)
-                .requestFactory(requestFactory)
-                .defaultHeaders(headers -> headers.setBearerAuth(serviceToken))
-                .build();
+            JudgeTask task = response.getBody();
+            if (response.getStatusCode() != HttpStatus.OK || task == null) {
+                throw new RestClientException("Unexpected response from judge claim");
+            }
+            return task;
+        }
+
+        public void report(String submissionId, JudgeResultRequest result) {
+            ResponseEntity<Void> response = http.put()
+                    .uri(TASKS + "/{id}/result", submissionId)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(result)
+                    .retrieve()
+                    .toBodilessEntity();
+            if (response.getStatusCode() != HttpStatus.NO_CONTENT) {
+                throw new RestClientException("Unexpected response from judge report");
+            }
+        }
     }
-
-    public JudgeTask claim() {
-        ResponseEntity<JudgeTask> response = http.post()
-                .uri(TASKS + "/claim")
-                .accept(MediaType.APPLICATION_JSON)
-                .retrieve()
-                .toEntity(JudgeTask.class);
-        if (response.getStatusCode() == HttpStatus.NO_CONTENT) {
-            return null;
-        }
-
-        JudgeTask task = response.getBody();
-        if (response.getStatusCode() != HttpStatus.OK || task == null) {
-            throw new RestClientException("Unexpected response from judge claim");
-        }
-        return task;
-    }
-
-    public void report(String submissionId, JudgeResultRequest result) {
-        ResponseEntity<Void> response = http.put()
-                .uri(TASKS + "/{id}/result", submissionId)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(result)
-                .retrieve()
-                .toBodilessEntity();
-        if (response.getStatusCode() != HttpStatus.NO_CONTENT) {
-            throw new RestClientException("Unexpected response from judge report");
-        }
-    }
-}
 ```
 
 `RestClient` 负责组装 HTTP 和转换 JSON，底层的 JDK `HttpClient` 负责网络连接。连接超时和读取超时限制的是 Worker 等 Core 响应的时间，和容器的题目限时分开。关闭重定向让这个客户端只向配置的地址发请求。`retrieve()` 默认会把 `4xx` 和 `5xx` 转成异常，连接、读取等 I/O 故障通常表现为 `ResourceAccessException`。`toEntity()` 同时提供状态码和响应体，正好用来区分 `200` 和 `204`。参阅 [Spring Framework 的 RestClient 指南](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html)和 [JDK 请求工厂 API](https://docs.spring.io/spring-framework/docs/7.1.x/javadoc-api/org/springframework/http/client/JdkClientHttpRequestFactory.html)。
@@ -260,7 +261,7 @@ public class InternalJudgeClient {
 
 ### 1. 迁移 `DockerRunner.java`
 
-先复制 Core 的 `src/main/java/com/persimmon/pojbackend/judge/DockerRunner.java` 到新项目的 `judge/`，把包名改成 `com.persimmon.pojjudge.judge`。删除 `Profile` 的 import 和 `@Profile("judge")`，保留 `@Component`。构造函数里的 `@Value("${poj.judge.image}")` 正好读取新配置。
+先复制 Core 的 `poj-core/src/main/java/com/persimmon/pojbackend/judge/DockerRunner.java` 到新项目的 `judge/`，把包名改成 `com.persimmon.pojjudge.judge`。删除 `Profile` 的 import 和 `@Profile("judge")`，保留 `@Component`。构造函数里的 `@Value("${poj.judge.image}")` 正好读取新配置。
 
 它已经负责 Docker CLI、容器限制、输出采集和清理，直接沿用。这次 HTTP 发生在两个 Spring Boot 进程之间。Worker 与 Docker 的连接仍然是 `ProcessBuilder` 启动宿主机的 Docker CLI，由 CLI 联系 Docker Desktop 的 Linux 引擎。测试容器从已有挂载读取编译产物和当前输入，预期输出留在 Worker 的内存里比较。需要回看这里每一步的原理时，可以找[判题与 Docker 沙箱原理入门](%E5%88%A4%E9%A2%98%E4%B8%8E%20Docker%20%E6%B2%99%E7%AE%B1%E5%8E%9F%E7%90%86%E5%85%A5%E9%97%A8.md)。
 
@@ -354,7 +355,7 @@ public class DockerJavaJudge {
     }
 ```
 
-也可以把 `check()` 注释里的「数据库保存的该用例预期输出」改成「任务提供的该用例预期输出」。以后再读这个类，它的边界就很直观了：一份 `JudgeTask` 进去，得到一个 `JudgeVerdict`。
+也可以把 `check()` 注释里的「数据库保存的该用例预期输出」改成「任务提供的该用例预期输出」。改完后，判题器接收一份 `JudgeTask`，返回一个 `JudgeVerdict`。
 
 ## 六、新 Worker 串起领取、执行和回报
 
@@ -511,12 +512,12 @@ docker image inspect eclipse-temurin:21-jdk-jammy --format '{{.Id}}'
 第一条应显示 `linux`。接着启动应用。下面按上一轮的 `POJ_JUDGE_SERVICE_TOKEN=...` 格式读取 Core 的 `.env`，只把匹配到的值放进当前终端的环境变量。
 
 ```powershell
-$judgeTokenLine = Get-Content -LiteralPath '.env' |
+$judgeTokenLine = Get-Content -LiteralPath '.\poj-core\.env' |
     Where-Object { $_ -match '^POJ_JUDGE_SERVICE_TOKEN=' } |
     Select-Object -First 1
 $judgeServiceToken = $judgeTokenLine -replace '^POJ_JUDGE_SERVICE_TOKEN=', ''
 if ([string]::IsNullOrWhiteSpace($judgeServiceToken)) {
-    throw 'POJbackend/.env 里的 POJ_JUDGE_SERVICE_TOKEN 为空或缺失'
+    throw 'POJbackend/poj-core/.env 里的 POJ_JUDGE_SERVICE_TOKEN 为空或缺失'
 }
 
 $env:POJ_JUDGE_SERVICE_TOKEN = $judgeServiceToken
@@ -548,7 +549,7 @@ try {
 
 ## 八、联调成功后移除 Core 的旧启动入口
 
-新 Worker 已能独立评测后，再清理迁移时留下的旧文件。路径从 `POJbackend/` 算起。
+新 Worker 已能独立评测后，再清理迁移时留下的旧文件。路径从 `POJbackend/poj-core/` 算起。
 
 - 从 `src/main/java/com/persimmon/pojbackend/judge/` 删除旧的 `JudgeWorker.java`、`DockerJavaJudge.java` 和 `DockerRunner.java`。`JudgeVerdict.java` 仍在 Core 的请求 DTO 和内部服务中使用。
 - 删除旧 `src/main/java/com/persimmon/pojbackend/config/JudgeConfig.java` 和 `src/main/resources/application-judge.yml`。IDE 里的旧 `judge` Profile 启动配置可以停用。

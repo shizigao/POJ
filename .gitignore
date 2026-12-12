@@ -1,2 +1,4 @@
 POJbackend/.env
+POJbackend/poj-core/.env
+/POJbackend/judge-local.properties
 .idea

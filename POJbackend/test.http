@@ -102,3 +102,6 @@ Content-Type: application/json
 GET http://localhost:8080/api/submissions/{{submissionId}}
 Authorization: Bearer {{userTokenA}}
 
+
+###
+GET http://127.0.0.1:8088/api/problems?page=1&size=20

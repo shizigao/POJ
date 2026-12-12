@@ -1,1 +1,16 @@
-spring.application.name=poj-gateway
+server:
+  address: 127.0.0.1
+  port: 8088
+
+spring:
+  application:
+    name: poj-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: poj-api
+              uri: http://127.0.0.1:8080
+              predicates:
+                - Path=/api/**

@@ -128,6 +128,13 @@ async function publish() {
                 </p>
 
                 <div class="admin-actions">
+                    <RouterLink v-if="detail.status === 'DRAFT' && !publishing" :to="{
+                        name: 'admin-problem-edit',
+                        params: { id: detail.problem.id },
+                        query: listQuery,
+                    }">
+                        编辑草稿
+                    </RouterLink>
                     <button v-if="detail.status === 'DRAFT'" type="button" :disabled="publishing" @click="publish">
                         {{ publishing ? '发布中…' : '发布题目' }}
                     </button>

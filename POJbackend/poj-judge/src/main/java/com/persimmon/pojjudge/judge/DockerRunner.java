@@ -1,4 +1,4 @@
-package com.persimmon.pojbackend.judge;
+package com.persimmon.pojjudge.judge;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,7 +15,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,7 +22,6 @@ import org.springframework.stereotype.Component;
  * Docker 命令通过宿主机的 CLI 执行，容器内运行调用方提供的固定脚本。
  */
 @Component
-@Profile("judge")
 public class DockerRunner {
     /** 标记同一 Docker 引擎上的本地判题容器，供 Worker 初始化时查找遗留容器。 */
     private static final String LABEL = "com.persimmon.poj.judge=local";

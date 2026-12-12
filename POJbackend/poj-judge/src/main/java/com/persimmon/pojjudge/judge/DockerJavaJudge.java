@@ -1,11 +1,6 @@
-package com.persimmon.pojbackend.judge;
+package com.persimmon.pojjudge.judge;
 
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.persimmon.pojbackend.entity.Problem;
-import com.persimmon.pojbackend.entity.ProblemTestCase;
-import com.persimmon.pojbackend.entity.Submission;
-import com.persimmon.pojbackend.mapper.ProblemMapper;
-import com.persimmon.pojbackend.mapper.ProblemTestCaseMapper;
+import com.persimmon.pojjudge.dto.JudgeTask;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -15,7 +10,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,7 +17,6 @@ import org.springframework.stereotype.Component;
  * 每份提交编译一次，再为每个用例创建独立的运行容器，遇到首个失败就返回结果。
  */
 @Component
-@Profile("judge")
 public class DockerJavaJudge {
     /** 编译阶段每个输出流的上限。标准输出用于传回 JAR，标准错误用于传递编译诊断。 */
     private static final int COMPILE_OUTPUT_LIMIT = 1024 * 1024;
@@ -51,8 +44,7 @@ public class DockerJavaJudge {
                 -XX:-UsePerfData -Xms8m -cp /program.jar Main < /stdin.txt
             """;
 
-    private final ProblemMapper problems;
-    private final ProblemTestCaseMapper testCases;
+
     private final DockerRunner docker;
     /** 宿主机上的工作根目录，每份提交会在其中创建独立的临时子目录。 */
     private final Path workRoot;
@@ -67,10 +59,8 @@ public class DockerJavaJudge {
      * @param docker 执行和清理 Docker 容器的组件
      * @param workRoot 配置中的宿主机工作目录，可以是相对路径
      */
-    public DockerJavaJudge(ProblemMapper problems, ProblemTestCaseMapper testCases, DockerRunner docker,
+    public DockerJavaJudge(DockerRunner docker,
                            @Value("${poj.judge.work-root}") String workRoot) {
-        this.problems = problems;
-        this.testCases = testCases;
         this.docker = docker;
         this.workRoot = Path.of(workRoot).toAbsolutePath().normalize();
     }
@@ -87,41 +77,25 @@ public class DockerJavaJudge {
     }
 
     /**
-     * 加载题目和测试用例，编译源码，再逐个用例运行并比较输出。
-     * 例如提交能正确计算 A + B，且题目仅有输入 {@code "2 3\n"}、预期输出 {@code "5\n"}
-     * 的用例，实际输出 {@code "5"} 且正常退出时返回 AC。
-     *
-     * @param submission Worker 已领取的提交，提供题目 ID、语言和源码
-     * @return 所有用例通过时为 AC，遇到失败时返回对应结果，缺少判题所需数据时为 SYSTEM_ERROR
-     * @throws IOException 读写临时文件、执行 Docker 命令或清理失败
-     * @throws InterruptedException 等待 Docker 命令时被中断
+     * 用领取响应里的源码、限制和用例评测一份提交。
+     * 编译一次，每个用例启动一个运行容器，首个失败决定整份提交的结果。
      */
-    public JudgeVerdict evaluate(Submission submission) throws IOException, InterruptedException {
-        Problem problem = problems.selectById(submission.getProblemId());
-        if (problem == null || !"JAVA".equals(submission.getLanguage())) {
-            return JudgeVerdict.SYSTEM_ERROR;
-        }
-
-        // 按 caseNo 固定评测顺序，首个失败用例决定整份提交的结果。
-        List<ProblemTestCase> cases = testCases.selectList(Wrappers.<ProblemTestCase>lambdaQuery()
-                .eq(ProblemTestCase::getProblemId, problem.getId())
-                .orderByAsc(ProblemTestCase::getCaseNo));
-        if (cases.isEmpty()) {
+    public JudgeVerdict evaluate(JudgeTask task) throws IOException, InterruptedException {
+        if (!"JAVA".equals(task.language()) || task.testCases().isEmpty()) {
             return JudgeVerdict.SYSTEM_ERROR;
         }
 
         Files.createDirectories(workRoot);
         Path work = Files.createTempDirectory(workRoot, "submission-");
-        // 源码只挂载到编译容器。运行容器每次只挂载 JAR 和当前用例的输入文件。
         Path source = work.resolve("Main.java");
         Path program = work.resolve("program.jar");
         Path input = work.resolve("stdin.txt");
+
         try {
-            Files.writeString(source, submission.getSourceCode(), StandardCharsets.UTF_8);
+            Files.writeString(source, task.sourceCode(), StandardCharsets.UTF_8);
             DockerRunner.Result compilation = docker.run(
                     List.of(DockerRunner.readOnlyMount(source, "/Main.java")),
                     COMPILE, 512, Duration.ofSeconds(20), COMPILE_OUTPUT_LIMIT);
-            // 编译自身的资源限制或退出码 65 归为 CE。其他非零退出或缺少 JAR 输出归为系统错误。
             if (compilation.timedOut() || compilation.overflow() || compilation.oomKilled()
                     || compilation.exitCode() == 65) {
                 return JudgeVerdict.CE;
@@ -131,22 +105,20 @@ public class DockerJavaJudge {
             }
             Files.write(program, compilation.stdout());
 
-            for (ProblemTestCase testCase : cases) {
-                // 上一个容器已结束后才覆盖输入文件，预期输出留在 Worker 内存里做比较。
-                Files.writeString(input, testCase.getInputData(), StandardCharsets.UTF_8);
+            for (JudgeTask.TestCase testCase : task.testCases()) {
+                Files.writeString(input, testCase.input(), StandardCharsets.UTF_8);
                 DockerRunner.Result run = docker.run(
                         List.of(DockerRunner.readOnlyMount(program, "/program.jar"),
                                 DockerRunner.readOnlyMount(input, "/stdin.txt")),
-                        RUN, problem.getMemoryLimitMb(), Duration.ofMillis(problem.getTimeLimitMs()),
+                        RUN, task.memoryLimitMb(), Duration.ofMillis(task.timeLimitMs()),
                         RUN_OUTPUT_LIMIT);
-                JudgeVerdict verdict = check(run, testCase.getExpectedOutput());
+                JudgeVerdict verdict = check(run, testCase.expectedOutput());
                 if (verdict != JudgeVerdict.AC) {
                     return verdict;
                 }
             }
             return JudgeVerdict.AC;
         } finally {
-            // 先删除三个任务文件，再删除工作子目录。提前返回时也走这条清理路径。
             Files.deleteIfExists(input);
             Files.deleteIfExists(program);
             Files.deleteIfExists(source);

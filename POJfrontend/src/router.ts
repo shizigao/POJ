@@ -7,14 +7,16 @@ import SubmissionDetailView from "./views/SubmissionDetailView.vue";
 import SubmissionListView from "./views/SubmissionListView.vue";
 import ForbiddenView from "./views/ForbiddenView.vue";
 import AdminProblemListView from "./views/AdminProblemListView.vue";
-import AdminProblemCreateView from "./views/AdminProblemCreateView.vue";
+import AdminProblemFormView from "./views/AdminProblemFormView.vue";
 import AdminProblemDetailView from "./views/AdminProblemDetailView.vue";
+import RegisterView from "./views/RegisterView.vue";
 
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: "/", redirect: { name: "problems" } },
     { path: "/login", name: "login", component: LoginView },
+    { path: "/register", name: "register", component: RegisterView },
     {
       path: "/problems",
       name: "problems",
@@ -54,7 +56,15 @@ export const router = createRouter({
     {
       path: "/admin/problems/new",
       name: "admin-problem-new",
-      component: AdminProblemCreateView,
+      component: AdminProblemFormView,
+      props: { mode: "create" },
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: "/admin/problems/:id/edit",
+      name: "admin-problem-edit",
+      component: AdminProblemFormView,
+      props: { mode: "edit" },
       meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
@@ -79,8 +89,8 @@ router.beforeEach((to) => {
   if (to.meta.requiresAdmin && auth.user?.role !== "ADMIN") {
     return { name: "forbidden" };
   }
-  // 如果已登录还访问login页面，则默认跳转到题目页面
-  if (to.name === "login" && auth.isAuthenticated) {
+  // 已登录用户访问登录或注册入口时，返回题库。
+  if (auth.isAuthenticated && (to.name === "login" || to.name === "register")) {
     return { name: "problems" };
   }
 });

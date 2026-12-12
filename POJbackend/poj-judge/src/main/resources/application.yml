@@ -1,1 +1,15 @@
-spring.application.name=poj-judge
+spring:
+  application:
+    name: poj-judge
+  main:
+    web-application-type: none
+  config:
+      import: "optional:file:../judge-local.properties"
+
+poj:
+  judge:
+    core-base-url: ${POJ_CORE_BASE_URL:http://127.0.0.1:8080}
+    service-token: ${POJ_JUDGE_SERVICE_TOKEN}
+    fake: ${POJ_JUDGE_FAKE:false}
+    work-root: ${POJ_JUDGE_WORK_ROOT:./target/poj-judge-work}
+    image: ${POJ_JUDGE_IMAGE:eclipse-temurin:21-jdk-jammy}

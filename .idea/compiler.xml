@@ -7,14 +7,19 @@
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
-        <module name="POJbackend" />
+        <module name="poj-core" />
+        <module name="poj-gateway" />
+        <module name="poj-judge" />
       </profile>
     </annotationProcessing>
     <bytecodeTargetLevel target="21" />
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
-      <module name="POJbackend" options="-parameters" />
+      <module name="POJbackend" options="" />
+      <module name="poj-core" options="-parameters" />
+      <module name="poj-gateway" options="-parameters" />
+      <module name="poj-judge" options="-parameters" />
     </option>
   </component>
 </project>

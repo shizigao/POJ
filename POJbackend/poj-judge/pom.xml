@@ -8,11 +8,15 @@
 		<version>4.2.0</version>
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
+
 	<groupId>com.persimmon</groupId>
 	<artifactId>poj-judge</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
+
 	<name>poj-judge</name>
 	<description>poj-judge</description>
+
+
 	<url/>
 	<licenses>
 		<license/>
@@ -32,18 +36,12 @@
 	<dependencies>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter</artifactId>
+			<artifactId>spring-boot-starter-restclient</artifactId>
 		</dependency>
-
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>
 			<optional>true</optional>
-		</dependency>
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-test</artifactId>
-			<scope>test</scope>
 		</dependency>
 	</dependencies>
 
