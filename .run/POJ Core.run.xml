@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="POJ Core" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="poj-core" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="com.persimmon.pojbackend.PoJbackendApplication" />
+    <option name="WORKING_DIRECTORY" value="file://$PROJECT_DIR$/POJbackend/poj-core" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: POJbackend
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/poj
+    username: root
+    password: ${DB_PASSWORD}
+  config:
+    import: "optional:file:./.env[.properties]"
+
+app:
+  jwt:
+    issuer: poj-backend
+    secret: ${JWT_SECRET}
+
+
+
+server:
+  port: 8080
