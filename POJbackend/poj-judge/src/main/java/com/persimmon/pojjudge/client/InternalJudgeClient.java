@@ -12,6 +12,8 @@ import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.cloud.client.loadbalancer.LoadBalanced;
+
 
 @Component
 public class InternalJudgeClient {
@@ -20,7 +22,7 @@ public class InternalJudgeClient {
     private final RestClient http;
 
     public InternalJudgeClient(
-            RestClient.Builder builder,
+            @LoadBalanced RestClient.Builder builder,
             @Value("${poj.judge.core-base-url}") String baseUrl,
             @Value("${poj.judge.service-token}") String serviceToken) {
         if (serviceToken.isBlank()) {

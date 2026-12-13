@@ -10,6 +10,7 @@
     <packaging>pom</packaging>
 
     <modules>
+        <module>poj-eureka</module>
         <module>poj-core</module>
         <module>poj-gateway</module>
         <module>poj-judge</module>

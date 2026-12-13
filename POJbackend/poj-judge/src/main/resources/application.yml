@@ -4,11 +4,30 @@ spring:
   main:
     web-application-type: none
   config:
-      import: "optional:file:../judge-local.properties"
+    import: "optional:file:../judge-local.properties"
+  cloud:
+    # Judge 只发现其他服务，跳过依赖 Web 服务器事件的自动注册组件。
+    service-registry:
+      auto-registration:
+        enabled: false
+    loadbalancer:
+      # Eureka 已有本地缓存，减少额外的实例列表缓存。
+      cache:
+        enabled: false
+      # 领取和回报的重试语义不同，由现有 Worker 分别处理。
+      retry:
+        enabled: false
+
+eureka:
+  client:
+    register-with-eureka: false
+    fetch-registry: true
+    service-url:
+      defaultZone: http://127.0.0.1:8761/eureka/
 
 poj:
   judge:
-    core-base-url: ${POJ_CORE_BASE_URL:http://127.0.0.1:8080}
+    core-base-url: http://poj-core
     service-token: ${POJ_JUDGE_SERVICE_TOKEN}
     fake: ${POJ_JUDGE_FAKE:false}
     work-root: ${POJ_JUDGE_WORK_ROOT:./target/poj-judge-work}

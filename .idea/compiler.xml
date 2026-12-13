@@ -9,6 +9,7 @@
         <outputRelativeToContentRoot value="true" />
         <module name="poj-core" />
         <module name="poj-gateway" />
+        <module name="poj-eureka" />
         <module name="poj-judge" />
       </profile>
     </annotationProcessing>
@@ -18,6 +19,7 @@
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
       <module name="POJbackend" options="" />
       <module name="poj-core" options="-parameters" />
+      <module name="poj-eureka" options="-parameters" />
       <module name="poj-gateway" options="-parameters" />
       <module name="poj-judge" options="-parameters" />
     </option>

@@ -43,7 +43,15 @@ public class JudgeWorker {
                 ready = true;
             }
 
-            JudgeTask task = core.claim();
+            JudgeTask task;
+            try {
+                task = core.claim();
+            } catch (IllegalStateException ex) {
+                // 选实例失败时，结束本轮，让下一轮重新查询当前可用的实例。
+                log.warn("Claim could not proceed: {}", ex.getMessage());
+                return;
+            }
+
             if (task == null) {
                 return;
             }
@@ -85,6 +93,10 @@ public class JudgeWorker {
                 core.report(submissionId, result);
                 log.info("Reported submission {} as {}", submissionId, result.status());
                 return;
+            } catch (IllegalStateException ex) {
+                // 这次可能还没选到可用实例，复用已有的次数限制和等待逻辑。
+                log.warn("Report attempt {} for submission {} could not proceed: {}",
+                        attempt, submissionId, ex.getMessage());
             } catch (ResourceAccessException ex) {
                 log.warn("Report attempt {} for submission {} failed due to a network error",
                         attempt, submissionId);

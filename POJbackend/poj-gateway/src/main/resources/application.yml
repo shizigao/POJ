@@ -11,6 +11,13 @@ spring:
         webflux:
           routes:
             - id: poj-api
-              uri: http://127.0.0.1:8080
+              uri: lb://poj-core
               predicates:
                 - Path=/api/**
+
+eureka:
+  client:
+    register-with-eureka: false
+    fetch-registry: true
+    service-url:
+      defaultZone: http://127.0.0.1:8761/eureka/
