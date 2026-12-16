@@ -42,8 +42,9 @@ public class InternalJudgeTaskService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public JudgeTaskVO claim() {
-        Long id = submissions.nextPendingIdForUpdate();
+    public JudgeTaskVO claim(Long submissionId) {
+        // 有 ID 时直接尝试条件更新，无 ID 时复用原有的行锁选取逻辑。
+        Long id = submissionId != null ? submissionId : submissions.nextPendingIdForUpdate();
         if (id == null) {
             return null;
         }

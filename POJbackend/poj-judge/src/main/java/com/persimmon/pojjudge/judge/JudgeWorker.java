@@ -1,11 +1,16 @@
 package com.persimmon.pojjudge.judge;
 
 import com.persimmon.pojjudge.client.InternalJudgeClient;
+import com.persimmon.pojjudge.config.JudgeQueueConfig;
 import com.persimmon.pojjudge.dto.JudgeResultRequest;
 import com.persimmon.pojjudge.dto.JudgeTask;
+import com.rabbitmq.client.Channel;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -16,25 +21,102 @@ import org.springframework.web.client.RestClientResponseException;
 @Component
 public class JudgeWorker {
     private static final Logger log = LoggerFactory.getLogger(JudgeWorker.class);
+    private static final int MAX_RETRIES = 3;
     private static final int MAX_REPORT_ATTEMPTS = 3;
+
+    private enum Outcome { ACK, RETRY, DEAD }
 
     private final InternalJudgeClient core;
     private final DockerJavaJudge judge;
+    private final ConfirmedJudgeSender sender;
     private final boolean fake;
     private boolean ready;
 
     public JudgeWorker(InternalJudgeClient core, DockerJavaJudge judge,
+                       ConfirmedJudgeSender sender,
                        @Value("${poj.judge.fake:false}") boolean fake) {
         this.core = core;
         this.judge = judge;
+        this.sender = sender;
         this.fake = fake;
         if (fake) {
             log.warn("Fake judge enabled: claimed submissions will be reported as AC");
         }
     }
 
-    @Scheduled(fixedDelay = 1000)
-    public void poll() {
+    @RabbitListener(queues = JudgeQueueConfig.QUEUE)
+    public void onSubmission(Message message, Channel channel) throws IOException {
+        long tag = message.getMessageProperties().getDeliveryTag();
+        Outcome outcome;
+        try {
+            outcome = handleNotification(message);
+        } catch (InterruptedException ex) {
+            // 关闭期间若已领取，重投也只能依靠 Core 的状态判断能否再领。
+            Thread.currentThread().interrupt();
+            channel.basicNack(tag, false, true);
+            return;
+        } catch (RuntimeException ex) {
+            log.warn("Unexpected notification failure ({})", ex.getClass().getSimpleName());
+            outcome = Outcome.DEAD;
+        }
+
+        // ACK/Reject 放在业务异常捕获范围外，避免 ACK 失败后再次确认同一 tag。
+        if (outcome == Outcome.ACK) {
+            channel.basicAck(tag, false);
+        } else {
+            channel.basicReject(tag, false);
+        }
+    }
+
+    private Outcome handleNotification(Message message) throws InterruptedException {
+        long id;
+        int retries;
+        try {
+            id = Long.parseLong(new String(message.getBody(), StandardCharsets.UTF_8).strip());
+            Object header = message.getMessageProperties().getHeaders().get("poj-retry");
+            // 第一阶段已经存在的通知没有这个头，按首次投递处理。
+            retries = header == null ? 0 : Integer.parseInt(header.toString());
+        } catch (NumberFormatException ex) {
+            log.warn("Invalid judge notification format");
+            return Outcome.DEAD;
+        }
+        if (id <= 0 || retries < 0 || retries > MAX_RETRIES) {
+            log.warn("Invalid submission ID or retry count");
+            return Outcome.DEAD;
+        }
+
+        log.info("Received submission {} retry={}", id, retries);
+        Outcome result = processOne(id);
+        if (result != Outcome.RETRY) {
+            return result;
+        }
+        if (retries >= MAX_RETRIES) {
+            log.warn("Claim retries exhausted for {}", id);
+            return Outcome.DEAD;
+        }
+
+        try {
+            // 等待副本的 Confirm，并检查 Return，然后才允许外层 ACK 原消息。
+            sender.send(JudgeQueueConfig.RETRY, id, retries + 1);
+            log.info("Scheduled retry {} for submission {}", retries + 1, id);
+            return Outcome.ACK;
+        } catch (RuntimeException ex) {
+            log.warn("Retry publish unconfirmed for {} ({})", id, ex.getClass().getSimpleName());
+            return Outcome.DEAD;
+        }
+    }
+
+    @Scheduled(initialDelay = 30000, fixedDelay = 30000)
+    public void recoverPending() throws InterruptedException {
+        // 补领来自数据库，没有 RabbitMQ 的 delivery tag。失败时留给下一轮恢复。
+        Outcome result = processOne(null);
+        if (result != Outcome.ACK) {
+            log.warn("Recovery attempt finished with {}", result);
+        }
+    }
+
+    private synchronized Outcome processOne(Long requestedId) throws InterruptedException {
+        JudgeTask task;
         try {
             if (!ready) {
                 if (!fake) {
@@ -42,34 +124,36 @@ public class JudgeWorker {
                 }
                 ready = true;
             }
-
-            JudgeTask task;
-            try {
-                task = core.claim();
-            } catch (IllegalStateException ex) {
-                // 选实例失败时，结束本轮，让下一轮重新查询当前可用的实例。
-                log.warn("Claim could not proceed: {}", ex.getMessage());
-                return;
-            }
-
-            if (task == null) {
-                return;
-            }
-
-            log.info("Claimed submission {}", task.submissionId());
-            JudgeVerdict verdict = evaluate(task);
-            // 每次重试都用这一个对象，领取凭证和结果保持一致。
-            reportWithRetry(task.submissionId(), new JudgeResultRequest(task.claimToken(), verdict));
-        } catch (InterruptedException ex) {
-            // 让 Spring 的关闭中断继续生效，遗留的 RUNNING 由 Core 处理。
-            Thread.currentThread().interrupt();
-        } catch (IOException ex) {
-            log.warn("Could not initialize local Docker runner ({})", ex.getClass().getSimpleName());
+            task = core.claim(requestedId);
+        } catch (IOException | ResourceAccessException | IllegalStateException ex) {
+            log.warn("Claim unavailable for {} ({})", requestedId, ex.getClass().getSimpleName());
+            return Outcome.RETRY;
         } catch (RestClientResponseException ex) {
-            log.warn("Claim failed (HTTP {})", ex.getStatusCode().value());
+            log.warn("Claim failed for {} (HTTP {})", requestedId, ex.getStatusCode().value());
+            return isTransient(ex) ? Outcome.RETRY : Outcome.DEAD;
         } catch (RestClientException ex) {
-            log.warn("Claim failed ({})", ex.getClass().getSimpleName());
+            log.warn("Invalid claim response for {}", requestedId);
+            return Outcome.DEAD;
         }
+
+        if (task == null) {
+            if (requestedId != null) {
+                log.info("Submission {} is no longer claimable", requestedId);
+            }
+            return Outcome.ACK;
+        }
+
+        String source = requestedId == null ? "recovery" : "rabbit";
+        log.info("Claimed submission {} via {}", task.submissionId(), source);
+        JudgeVerdict verdict = evaluate(task);
+        JudgeResultRequest result = new JudgeResultRequest(task.claimToken(), verdict);
+        // 已领取的任务只重试回报。重新投递一个 ID 无法还原本次领取凭证和结果。
+        return reportWithRetry(task.submissionId(), result) ? Outcome.ACK : Outcome.DEAD;
+    }
+
+    private boolean isTransient(RestClientResponseException ex) {
+        int code = ex.getStatusCode().value();
+        return code == 408 || code == 429 || ex.getStatusCode().is5xxServerError();
     }
 
     private JudgeVerdict evaluate(JudgeTask task) throws InterruptedException {
@@ -80,45 +164,35 @@ public class JudgeWorker {
             return judge.evaluate(task);
         } catch (IOException | RuntimeException ex) {
             ready = false;
-            log.warn("Judging submission {} failed ({})",
-                    task.submissionId(), ex.getClass().getSimpleName());
+            log.warn("Judging {} failed ({})", task.submissionId(), ex.getClass().getSimpleName());
             return JudgeVerdict.SYSTEM_ERROR;
         }
     }
 
-    private void reportWithRetry(String submissionId, JudgeResultRequest result)
+    private boolean reportWithRetry(String id, JudgeResultRequest result)
             throws InterruptedException {
         for (int attempt = 1; attempt <= MAX_REPORT_ATTEMPTS; attempt++) {
             try {
-                core.report(submissionId, result);
-                log.info("Reported submission {} as {}", submissionId, result.status());
-                return;
-            } catch (IllegalStateException ex) {
-                // 这次可能还没选到可用实例，复用已有的次数限制和等待逻辑。
-                log.warn("Report attempt {} for submission {} could not proceed: {}",
-                        attempt, submissionId, ex.getMessage());
-            } catch (ResourceAccessException ex) {
-                log.warn("Report attempt {} for submission {} failed due to a network error",
-                        attempt, submissionId);
+                core.report(id, result);
+                log.info("Reported submission {} as {}", id, result.status());
+                return true;
+            } catch (IllegalStateException | ResourceAccessException ex) {
+                log.warn("Report attempt {} unavailable for {}", attempt, id);
             } catch (RestClientResponseException ex) {
-                if (!ex.getStatusCode().is5xxServerError()) {
-                    log.warn("Report rejected for submission {} (HTTP {})",
-                            submissionId, ex.getStatusCode().value());
-                    return;
+                log.warn("Report attempt {} for {} (HTTP {})",
+                        attempt, id, ex.getStatusCode().value());
+                if (!isTransient(ex)) {
+                    return false;
                 }
-                log.warn("Report attempt {} for submission {} failed (HTTP {})",
-                        attempt, submissionId, ex.getStatusCode().value());
             } catch (RestClientException ex) {
-                log.warn("Unexpected report response for submission {} ({})",
-                        submissionId, ex.getClass().getSimpleName());
-                return;
+                log.warn("Invalid report response for {}", id);
+                return false;
             }
-
             if (attempt < MAX_REPORT_ATTEMPTS) {
                 Thread.sleep(1000L * attempt);
             }
         }
-
-        log.warn("Core did not acknowledge the report for submission {}", submissionId);
+        log.warn("Result still unconfirmed for submission {}", id);
+        return false;
     }
 }

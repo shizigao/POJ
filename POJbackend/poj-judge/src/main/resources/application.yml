@@ -4,7 +4,9 @@ spring:
   main:
     web-application-type: none
   config:
-    import: "optional:file:../judge-local.properties"
+    import:
+      - "optional:file:../judge-local.properties"
+      - "optional:file:../rabbit-local.properties"
   cloud:
     # Judge 只发现其他服务，跳过依赖 Web 服务器事件的自动注册组件。
     service-registry:
@@ -17,6 +19,25 @@ spring:
       # 领取和回报的重试语义不同，由现有 Worker 分别处理。
       retry:
         enabled: false
+  rabbitmq:
+    host: 127.0.0.1
+    port: 5672
+    username: ${RABBITMQ_DEFAULT_USER}
+    password: ${RABBITMQ_DEFAULT_PASS}
+    connection-timeout: 3s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      type: simple
+      simple:
+        acknowledge-mode: manual
+        concurrency: 1
+        max-concurrency: 1
+        prefetch: 1
+        default-requeue-rejected: false
+
 
 eureka:
   client:

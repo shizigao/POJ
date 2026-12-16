@@ -12,6 +12,9 @@ import com.persimmon.pojbackend.vo.SubmissionSummaryVO;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import com.persimmon.pojbackend.mapper.JudgeOutboxMapper;
+import org.springframework.transaction.annotation.Transactional;
+
 
 @Service
 public class SubmissionService {
@@ -20,22 +23,16 @@ public class SubmissionService {
 
     private final SubmissionMapper submissions;
     private final ProblemService problems;
+    private final JudgeOutboxMapper outbox;
 
-    public SubmissionService(SubmissionMapper submissions, ProblemService problems) {
+    public SubmissionService(SubmissionMapper submissions, ProblemService problems,
+                             JudgeOutboxMapper outbox) {
         this.submissions = submissions;
         this.problems = problems;
+        this.outbox = outbox;
     }
 
-    /**
-     * 保存已发布题目的源码提交，并将其加入待判题队列。
-     * 例如用户 42 为已发布题目 7 提交 Java 源码，若数据库分配 ID 15，
-     * 则返回 {@code {"id":"15","status":"PENDING"}}。
-     *
-     * @param userId 当前用户 ID
-     * @param problemId 已发布题目的 ID
-     * @param request 提交的语言和源代码
-     * @return 新提交的 ID 和初始状态
-     */
+    @Transactional
     public SubmissionCreatedVO create(long userId, long problemId, CreateSubmissionRequest request) {
         problems.requirePublished(problemId);
 
@@ -46,6 +43,11 @@ public class SubmissionService {
         row.setSourceCode(request.sourceCode());
         row.setStatus(PENDING);
         submissions.insert(row);
+
+        // 使用同一数据源和同一个 Spring 事务，第二次 INSERT 失败也必须回滚提交。
+        if (outbox.enqueue(row.getId()) != 1) {
+            throw new IllegalStateException("Could not enqueue judge notification");
+        }
         return new SubmissionCreatedVO(row.getId().toString(), row.getStatus());
     }
 

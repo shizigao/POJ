@@ -14,6 +14,16 @@ spring:
               uri: lb://poj-core
               predicates:
                 - Path=/api/**
+              filters:
+                - name: CircuitBreaker
+                  args:
+                    name: coreApi
+                    fallbackUri: forward:/fallback/core
+                    statusCodes:
+                      - "500"
+                      - "502"
+                      - "503"
+                      - "504"
 
 eureka:
   client:
@@ -21,3 +31,20 @@ eureka:
     fetch-registry: true
     service-url:
       defaultZone: http://127.0.0.1:8761/eureka/
+
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      coreApi:
+        slidingWindowType: COUNT_BASED
+        slidingWindowSize: 4
+        minimumNumberOfCalls: 4
+        failureRateThreshold: 50
+        waitDurationInOpenState: 15s
+        permittedNumberOfCallsInHalfOpenState: 2
+        automaticTransitionFromOpenToHalfOpenEnabled: false
+  timelimiter:
+    instances:
+      coreApi:
+        timeoutDuration: 3s

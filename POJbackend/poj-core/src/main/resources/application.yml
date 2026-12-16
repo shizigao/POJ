@@ -6,10 +6,21 @@ spring:
     url: jdbc:mysql://localhost:3306/poj
     username: root
     password: ${DB_PASSWORD}
+  rabbitmq:
+    host: 127.0.0.1
+    port: 5672
+    username: ${RABBITMQ_DEFAULT_USER}
+    password: ${RABBITMQ_DEFAULT_PASS}
+    connection-timeout: 3s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
   config:
     import:
       - "optional:file:./.env[.properties]"
       - "optional:file:../judge-local.properties"
+      - "optional:file:../rabbit-local.properties"
 
 app:
   jwt:

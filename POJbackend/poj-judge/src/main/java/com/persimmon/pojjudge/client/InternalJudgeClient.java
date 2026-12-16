@@ -43,9 +43,14 @@ public class InternalJudgeClient {
                 .build();
     }
 
-    public JudgeTask claim() {
+    public JudgeTask claim(Long submissionId) {
+        String path = TASKS + "/claim";
+        if (submissionId != null) {
+            // 参数来自已经解析过的正整数，不拼接原始消息文本。
+            path += "?submissionId=" + submissionId;
+        }
         ResponseEntity<JudgeTask> response = http.post()
-                .uri(TASKS + "/claim")
+                .uri(path)
                 .accept(MediaType.APPLICATION_JSON)
                 .retrieve()
                 .toEntity(JudgeTask.class);

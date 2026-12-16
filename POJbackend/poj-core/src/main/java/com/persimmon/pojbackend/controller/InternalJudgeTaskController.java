@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @RestController
 @RequestMapping("/internal/judge/tasks")
@@ -27,18 +28,20 @@ public class InternalJudgeTaskController {
     }
 
     @PostMapping("/claim")
-    public ResponseEntity<JudgeTaskVO> claim() {
-        // 先单独完成过期收尾，再进入新任务的领取事务。
-        tasks.recoverExpired();
-        JudgeTaskVO task = tasks.claim();
+    public ResponseEntity<JudgeTaskVO> claim(
+            @RequestParam(name = "submissionId", required = false) @Positive Long submissionId) {
+        // 每轮补领检查一次过期任务，避免每条 MQ 通知都执行全局过期检查。
+        if (submissionId == null) {
+            tasks.recoverExpired();
+        }
+
+        JudgeTaskVO task = tasks.claim(submissionId);
         if (task == null) {
             return ResponseEntity.noContent().build();
         }
-
-        return ResponseEntity.ok()
-                .cacheControl(CacheControl.noStore())
-                .body(task);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(task);
     }
+
 
     @PutMapping("/{id}/result")
     @ResponseStatus(HttpStatus.NO_CONTENT)
