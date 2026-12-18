@@ -17,6 +17,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Component
 public class JudgeWorker {
@@ -30,19 +32,32 @@ public class JudgeWorker {
     private final DockerJavaJudge judge;
     private final ConfirmedJudgeSender sender;
     private final boolean fake;
-    private boolean ready;
+
+    private final Semaphore slots;
+    private final String workerId;
+    private final AtomicInteger evaluating = new AtomicInteger();
 
     public JudgeWorker(InternalJudgeClient core, DockerJavaJudge judge,
                        ConfirmedJudgeSender sender,
-                       @Value("${poj.judge.fake:false}") boolean fake) {
+                       @Value("${poj.judge.fake:false}") boolean fake,
+                       @Value("${poj.judge.parallelism}") int parallelism,
+                       @Value("${poj.judge.worker-id}") String workerId) {
+        if (parallelism < 1) {
+            throw new IllegalArgumentException("poj.judge.parallelism must be positive");
+        }
         this.core = core;
         this.judge = judge;
         this.sender = sender;
         this.fake = fake;
+        this.workerId = workerId;
+        // 公平模式让已经等待的补领线程也能在有名额时继续执行。
+        this.slots = new Semaphore(parallelism, true);
+        log.info("Judge worker={} parallelism={} fake={}", workerId, parallelism, fake);
         if (fake) {
             log.warn("Fake judge enabled: claimed submissions will be reported as AC");
         }
     }
+
 
     @RabbitListener(queues = JudgeQueueConfig.QUEUE)
     public void onSubmission(Message message, Channel channel) throws IOException {
@@ -115,14 +130,23 @@ public class JudgeWorker {
         }
     }
 
-    private synchronized Outcome processOne(Long requestedId) throws InterruptedException {
+    private Outcome processOne(Long requestedId) throws InterruptedException {
+        // 在领取之前排队。没有名额时，数据库中的提交仍可以保持 PENDING。
+        slots.acquire();
+        try {
+            return claimAndJudge(requestedId);
+        } finally {
+            // 204、HTTP 错误、正常完成和中断都经此归还许可。
+            slots.release();
+        }
+    }
+
+    private Outcome claimAndJudge(Long requestedId) throws InterruptedException {
         JudgeTask task;
         try {
-            if (!ready) {
-                if (!fake) {
-                    judge.removeOrphanContainers();
-                }
-                ready = true;
+            if (!fake) {
+                // Docker 运行中不可用时先走原有的领取前重试，避免先占住 RUNNING。
+                judge.checkImage();
             }
             task = core.claim(requestedId);
         } catch (IOException | ResourceAccessException | IllegalStateException ex) {
@@ -144,11 +168,24 @@ public class JudgeWorker {
         }
 
         String source = requestedId == null ? "recovery" : "rabbit";
-        log.info("Claimed submission {} via {}", task.submissionId(), source);
-        JudgeVerdict verdict = evaluate(task);
+        JudgeVerdict verdict = evaluateWithLog(task, source);
         JudgeResultRequest result = new JudgeResultRequest(task.claimToken(), verdict);
-        // 已领取的任务只重试回报。重新投递一个 ID 无法还原本次领取凭证和结果。
         return reportWithRetry(task.submissionId(), result) ? Outcome.ACK : Outcome.DEAD;
+    }
+
+    private JudgeVerdict evaluateWithLog(JudgeTask task, String source) throws InterruptedException {
+        long started = System.nanoTime();
+        int active = evaluating.incrementAndGet();
+        try {
+            log.info("START worker={} thread={} id={} via={} active={}",
+                    workerId, Thread.currentThread().getName(), task.submissionId(), source, active);
+            return evaluate(task);
+        } finally {
+            int remaining = evaluating.decrementAndGet();
+            long elapsedMs = (System.nanoTime() - started) / 1_000_000;
+            log.info("END worker={} id={} elapsedMs={} active={}",
+                    workerId, task.submissionId(), elapsedMs, remaining);
+        }
     }
 
     private boolean isTransient(RestClientResponseException ex) {
@@ -163,7 +200,6 @@ public class JudgeWorker {
         try {
             return judge.evaluate(task);
         } catch (IOException | RuntimeException ex) {
-            ready = false;
             log.warn("Judging {} failed ({})", task.submissionId(), ex.getClass().getSimpleName());
             return JudgeVerdict.SYSTEM_ERROR;
         }

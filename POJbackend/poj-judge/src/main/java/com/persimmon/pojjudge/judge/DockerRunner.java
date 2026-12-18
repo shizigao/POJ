@@ -23,8 +23,10 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class DockerRunner {
-    /** 标记同一 Docker 引擎上的本地判题容器，供 Worker 初始化时查找遗留容器。 */
-    private static final String LABEL = "com.persimmon.poj.judge=local";
+    /* 标记同一 Docker 引擎上的本地判题容器，供 Worker 初始化时查找遗留容器。 */
+    /** 只清理属于本 Worker ID 的容器。重启后复用相同 ID，才能找到上次的残留。 */
+    private final String workerLabel;
+
     /** 创建、检查和删除等控制命令的等待上限，与题目的运行限时分开。 */
     private static final Duration CLI_LIMIT = Duration.ofSeconds(5);
     /** 控制命令的标准输出、标准错误各能读取的最大字节数。 */
@@ -45,8 +47,13 @@ public class DockerRunner {
      *
      * @param image 判题配置中的镜像名和标签
      */
-    public DockerRunner(@Value("${poj.judge.image}") String image) {
+    public DockerRunner(@Value("${poj.judge.image}") String image,
+                        @Value("${poj.judge.worker-id}") String workerId) {
+        if (!workerId.matches("[a-zA-Z0-9_-]{1,40}")) {
+            throw new IllegalArgumentException("Invalid poj.judge.worker-id");
+        }
         this.image = image;
+        this.workerLabel = "com.persimmon.poj.judge=" + workerId;
     }
 
     /**
@@ -68,7 +75,7 @@ public class DockerRunner {
         // 每次运行都使用独立名字，后续 start、inspect 和 rm 都指向同一容器。
         String name = "poj-judge-" + UUID.randomUUID();
         List<String> create = new ArrayList<>(List.of(
-                "create", "--name", name, "--label", LABEL, "--pull", "never",
+                "create", "--name", name, "--label", workerLabel, "--pull", "never",
                 // 禁用网络，使用非 root 用户，移除 Linux 额外权限并阻止提权。
                 "--network", "none", "--user", "10001:10001", "--cap-drop", "ALL",
                 // 根文件系统只读。init 会回收已经退出的子进程。
@@ -141,19 +148,18 @@ public class DockerRunner {
         return "type=bind,source=" + path + ",target=" + target + ",readonly";
     }
 
-    /**
-     * 强制清理当前 Docker 引擎中带本地判题标签的容器，包含运行中和已退出的容器。
-     * 调用方按单 Worker 的约定在开始领取任务前执行清理。
-     * 无参数、无返回值。例如列表只有一个残留容器 abc123 时，会尝试删除它。
-     *
-     * @throws IOException 查询或删除容器失败
-     * @throws InterruptedException 当前线程等待 Docker 命令时被中断
-     */
+
+    /** 启动时调用。调用者先取得该 Worker ID 的本机文件锁。 */
     public void removeOrphans() throws IOException, InterruptedException {
-        String ids = control(List.of("ps", "-aq", "--filter", "label=" + LABEL), "list");
+        String ids = control(List.of("ps", "-aq", "--filter", "label=" + workerLabel), "list");
         for (String id : ids.lines().filter(line -> !line.isBlank()).toList()) {
             remove(id.strip());
         }
+    }
+
+    /** 只读检查 Docker 引擎和本地判题镜像，运行期间可以安全调用。 */
+    public void checkImage() throws IOException, InterruptedException {
+        control(List.of("image", "inspect", "--format", "{{.Id}}", image), "image inspect");
     }
 
     /**

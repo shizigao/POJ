@@ -31,15 +31,16 @@ Mysql
 [-] 实现题目模块开发
 [-] 实现分页查询和代码提交模块开发
 [-] 实现判题沙箱模块开发
-[*] 实现微服务
-
+[-] 实现微服务
+[-] 消息熔断与降级
+[*] RabbitMQ消息队列
 ## 重要文件说明
 
 ### 环境变量
 Core 的本地环境变量存放在 `POJbackend/poj-core/.env`。在 IDEA 中用 `POJ Core` 启动配置，或在 `POJbackend/` 运行 `mvn -pl poj-core spring-boot:run`。
 
 ### 后端 Maven 模块
-`POJbackend/pom.xml` 聚合 `poj-core`、`poj-gateway` 和 `poj-judge`。在 IDEA 的 Maven 面板导入这个 POM，即可查看三个模块的生命周期。较早的教程用的是拆分前的目录，原 Core 源码现在位于 `POJbackend/poj-core/src/`。
+后端目前共分为四个模块，以微服务架构实现
 
 ### sql数据库建表相关语句
 本地Mysql数据库建表语句在/POJbackend/sql/文件夹中

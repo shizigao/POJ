@@ -11,6 +11,12 @@ import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.file.StandardOpenOption;
+
 
 /**
  * 根据题目限制和测试用例评测一份 Java 提交。
@@ -49,32 +55,57 @@ public class DockerJavaJudge {
     /** 宿主机上的工作根目录，每份提交会在其中创建独立的临时子目录。 */
     private final Path workRoot;
 
-    /**
-     * 准备判题器所依赖的数据库查询、容器执行器和工作目录。
-     * 例如在项目后端目录启动时传入 {@code ./target/poj-judge-work}，
-     * 得到使用该目录的绝对路径作为工作根目录的判题器。
-     *
-     * @param problems 读取题目和时间、内存限制的 Mapper
-     * @param testCases 读取题目测试用例的 Mapper
-     * @param docker 执行和清理 Docker 容器的组件
-     * @param workRoot 配置中的宿主机工作目录，可以是相对路径
-     */
+
+    private final String workerId;
+    private final boolean fake;
+    private FileChannel lockChannel;
+    private FileLock workerLock;
+
     public DockerJavaJudge(DockerRunner docker,
-                           @Value("${poj.judge.work-root}") String workRoot) {
+                           @Value("${poj.judge.work-root}") String workRoot,
+                           @Value("${poj.judge.worker-id}") String workerId,
+                           @Value("${poj.judge.fake:false}") boolean fake) {
         this.docker = docker;
         this.workRoot = Path.of(workRoot).toAbsolutePath().normalize();
+        this.workerId = workerId;
+        this.fake = fake;
     }
 
-    /**
-     * 委托容器执行器清理上次 Worker 异常退出后遗留的本地判题容器。
-     * 无参数、无返回值。例如初始化时发现一个带本地判题标签的残留容器，会尝试删除它。
-     *
-     * @throws IOException 查询或清理容器失败
-     * @throws InterruptedException 等待 Docker 命令时被中断
-     */
-    public void removeOrphanContainers() throws IOException, InterruptedException {
-        docker.removeOrphans();
+    @PostConstruct
+    public void initialize() throws IOException, InterruptedException {
+        // 放到当前用户的共同目录，两个启动终端即使用不同工作目录也能检查重名。
+        Path lockDir = Path.of(System.getProperty("user.home"), ".poj", "judge-locks");
+        Files.createDirectories(lockDir);
+        Path lockPath = lockDir.resolve(workerId + ".lock");
+        lockChannel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+        try {
+            workerLock = lockChannel.tryLock();
+            if (workerLock == null) {
+                throw new IllegalStateException("Worker ID already running: " + workerId);
+            }
+            if (!fake) {
+                docker.removeOrphans();
+                docker.checkImage();
+            }
+        } catch (IOException | InterruptedException | RuntimeException ex) {
+            // 初始化失败的 Bean 不一定收到销毁回调，在这里主动关闭通道。
+            lockChannel.close();
+            throw ex;
+        }
     }
+
+    @PreDestroy
+    public void close() throws IOException {
+        if (lockChannel != null) {
+            // 关闭通道会释放文件锁。保留空文件，避免删除和重新创建之间的竞态。
+            lockChannel.close();
+        }
+    }
+
+    public void checkImage() throws IOException, InterruptedException {
+        docker.checkImage();
+    }
+
 
     /**
      * 用领取响应里的源码、限制和用例评测一份提交。

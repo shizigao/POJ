@@ -33,8 +33,8 @@ spring:
       type: simple
       simple:
         acknowledge-mode: manual
-        concurrency: 1
-        max-concurrency: 1
+        concurrency: ${poj.judge.parallelism}
+        max-concurrency: ${poj.judge.parallelism}
         prefetch: 1
         default-requeue-rejected: false
 
@@ -48,6 +48,10 @@ eureka:
 
 poj:
   judge:
+    # 同一进程使用一个配置值控制消费线程数和共享许可数。
+    parallelism: ${POJ_JUDGE_PARALLELISM:2}
+    # 同一 Docker 引擎上同时运行的进程必须使用不同 ID。
+    worker-id: ${POJ_JUDGE_WORKER_ID:local}
     core-base-url: http://poj-core
     service-token: ${POJ_JUDGE_SERVICE_TOKEN}
     fake: ${POJ_JUDGE_FAKE:false}
