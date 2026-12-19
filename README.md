@@ -7,7 +7,7 @@
 Vue3, Pinia
 
 ### 后端
-Springboot, Maven, Mybatis Plus
+Springboot, Maven, Mybatis Plus, Gateway, Spring Cloud, RabbitMQ
 
 ### 存储
 Mysql
@@ -33,14 +33,14 @@ Mysql
 [-] 实现判题沙箱模块开发
 [-] 实现微服务
 [-] 消息熔断与降级
-[*] RabbitMQ消息队列
+[-] RabbitMQ消息队列
 ## 重要文件说明
 
 ### 环境变量
-Core 的本地环境变量存放在 `POJbackend/poj-core/.env`。在 IDEA 中用 `POJ Core` 启动配置，或在 `POJbackend/` 运行 `mvn -pl poj-core spring-boot:run`。
+后端环境变量存放在指定对应文件中，项目中需要使用环境变量时，尽量通过环境变量文件获取
 
 ### 后端 Maven 模块
-后端目前共分为四个模块，以微服务架构实现
+后端目前共分为四个模块，以微服务架构实现。已加入RabbitMQ
 
 ### sql数据库建表相关语句
 本地Mysql数据库建表语句在/POJbackend/sql/文件夹中

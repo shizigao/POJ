@@ -18,6 +18,8 @@ import com.persimmon.pojbackend.vo.AdminProblemSummaryVO;
 import com.persimmon.pojbackend.vo.PageVO;
 import com.persimmon.pojbackend.vo.ProblemSummaryVO;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 
 import static com.persimmon.pojbackend.vo.ProblemVO.toProblemVO;
@@ -30,9 +32,12 @@ public class ProblemService {
     private final ProblemMapper problems;
     private final ProblemTestCaseMapper testCases;
 
-    public ProblemService(ProblemMapper problems, ProblemTestCaseMapper testCases) {
+    private final ProblemDetailCache detailCache;
+
+    public ProblemService(ProblemMapper problems, ProblemTestCaseMapper testCases, ProblemDetailCache detailCache) {
         this.problems = problems;
         this.testCases = testCases;
+        this.detailCache = detailCache;
     }
 
     @Transactional
@@ -73,6 +78,7 @@ public class ProblemService {
         testCases.delete(Wrappers.<ProblemTestCase>lambdaQuery()
                 .eq(ProblemTestCase::getProblemId, id));
         insertTestCases(id, request.testCases());
+
     }
 
     private static void validateTestCases(CreateProblemRequest request) {
@@ -123,7 +129,13 @@ public class ProblemService {
                 problem.getCreatedBy().toString(), problem.getCreatedAt(), problem.getUpdatedAt(), cases);
     }
 
+    // 先尝试从Redis中找题目的详细信息，找不到自动从数据库中获取数据
     public ProblemVO getPublicDetail(long id) {
+        return detailCache.getOrLoad(id, () -> loadPublicDetail(id));
+    }
+
+    // 直接从数据库中获取题目的详细数据
+    private ProblemVO loadPublicDetail(long id) {
         Problem problem = requireProblem(problems.selectOne(Wrappers.<Problem>lambdaQuery()
                 .eq(Problem::getId, id)
                 .eq(Problem::getStatus, PUBLISHED)));
@@ -135,6 +147,8 @@ public class ProblemService {
         return toProblemVO(problem, samples);
     }
 
+
+    @Transactional
     public void publish(long id) {
         int changed = problems.update(null, Wrappers.<Problem>lambdaUpdate()
                 .eq(Problem::getId, id)
@@ -143,8 +157,18 @@ public class ProblemService {
 
         if (changed == 0) {
             requireProblem(problems.selectById(id));
+            return;
         }
+
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        detailCache.markPublished(id);
+                    }
+                });
     }
+
 
     private static Problem requireProblem(Problem problem) {
         if (problem == null) {
@@ -183,4 +207,7 @@ public class ProblemService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "题目不存在");
         }
     }
+
+
+
 }

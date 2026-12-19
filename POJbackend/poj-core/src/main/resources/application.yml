@@ -21,6 +21,15 @@ spring:
       - "optional:file:./.env[.properties]"
       - "optional:file:../judge-local.properties"
       - "optional:file:../rabbit-local.properties"
+      - "file:../redis-local.properties"
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ${REDISCLI_AUTH}
+      database: 0
+      connect-timeout: 500ms
+      timeout: 500ms
 
 app:
   jwt:
@@ -41,3 +50,10 @@ eureka:
     fetch-registry: false
     service-url:
       defaultZone: http://127.0.0.1:8761/eureka/
+
+
+logging:
+  level:
+    com.persimmon.pojbackend.service.ProblemDetailCache: DEBUG
+    com.persimmon.pojbackend.mapper.ProblemMapper: DEBUG
+    com.persimmon.pojbackend.mapper.ProblemTestCaseMapper: DEBUG
