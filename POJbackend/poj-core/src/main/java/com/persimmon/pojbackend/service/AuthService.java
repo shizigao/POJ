@@ -20,6 +20,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.UUID;
+
 
 import static com.persimmon.pojbackend.vo.UserVO.toUserVO;
 
@@ -37,39 +39,25 @@ import static com.persimmon.pojbackend.vo.UserVO.toUserVO;
 @Service
 public class AuthService {
 
-    // 设置JWT时限为30分钟
-    private static final long TOKEN_TTL_SECONDS = 30 * 60;
+    private static final long TOKEN_TTL_SECONDS = JwtSessionService.TOKEN_TTL_SECONDS;
 
     private final UserMapper users;
     private final PasswordEncoder passwords;
     private final JwtEncoder jwtEncoder;
-    // JWT 的签发者标识，用于表明令牌由哪个应用或服务签发
     private final String issuer;
+    private final JwtSessionService sessions;
 
-    public AuthService(
-            UserMapper users,
-            PasswordEncoder passwords,
-            JwtEncoder jwtEncoder,
-            @Value("${app.jwt.issuer}") String issuer) {
+    public AuthService(UserMapper users, PasswordEncoder passwords, JwtEncoder jwtEncoder,
+                       @Value("${app.jwt.issuer}") String issuer, JwtSessionService sessions) {
         this.users = users;
         this.passwords = passwords;
         this.jwtEncoder = jwtEncoder;
         this.issuer = issuer;
+        this.sessions = sessions;
     }
 
 
-    /**
-     * 注册新用户。
-     *
-     * 对用户名和密码进行合法性校验，将密码转换为哈希值，
-     * 为用户分配默认角色，并将用户信息保存到数据库中。
-     *
-     * @param request 注册请求对象，包含用户名和明文密码
-     * @return 注册成功后的用户视图对象，不包含密码等敏感信息
-     * @throws ResponseStatusException 用户名或密码不合法时返回 HTTP 400，
-     *         用户名已存在时返回 HTTP 409
-     *
-     */
+
     public UserVO register(AuthRequest request) {
         String username = validateUsername(request.getUsername());
         String password = request.getPassword();
@@ -95,26 +83,7 @@ public class AuthService {
     }
 
 
-    /**
-     * 用户登录并获取 JWT 访问令牌。
-     *
-     * 根据用户名查询用户，通过密码编码器验证用户提交的密码，
-     * 验证成功后生成具有指定有效期的 JWT 访问令牌。
-     *
-     * 客户端后续可以通过 HTTP 请求头携带该令牌进行身份认证：
-     * Authorization: Bearer <accessToken>
-     *
-     * @param request 登录请求对象，包含用户名和明文密码
-     * @return 登录响应对象，包含 JWT 访问令牌及其有效时长（秒）
-     * @throws ResponseStatusException 用户名或密码格式不合法时返回 HTTP 400，
-     *         用户不存在或密码错误时返回 HTTP 401
-     *
-     * 示例：
-     * 输入：new Credentials("alice", "Alice123456")
-     * 输出：LoginResponse[accessToken=eyJhbGciOiJIUzI1NiJ9...,
-     *                    expiresIn=1800]
-     * （假设用户名和密码正确，JWT 仅作简写展示）
-     */
+
     public LoginVO login(AuthRequest request) {
         String username = validateUsername(request.getUsername());
         String password = request.getPassword();
@@ -131,26 +100,18 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "用户名或密码错误");
         }
 
-        // 获取当前时间，作为 JWT 的签发时间及过期时间的计算基准
         Instant now = Instant.now();
-        /*
-         * 构建 JWT 的声明集合（Claims），即 JWT 的 Payload（载荷）部分。
-         *
-         * JWT 通常由三部分组成：
-         * Header（头部）. Payload（载荷）. Signature（签名）
-         *
-         * Claims 用于保存令牌签发者、用户身份、有效时间等信息。
-         * JWT 的载荷通常仅进行 Base64URL 编码，而非加密，
-         * 因此不应在其中存放明文密码等敏感信息。
-         */
+        String version = sessions.open(user.getId());
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(issuer)
-                // sub（Subject）：令牌主体，此处使用用户 ID 唯一标识用户
-                .subject( String.valueOf(user.getId()))
+                .subject(Long.toString(user.getId()))
+                .id(UUID.randomUUID().toString())
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(TOKEN_TTL_SECONDS))
+                .claim("sv", version)
                 .claim("role", user.getRole())
                 .build();
+
 
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         /*

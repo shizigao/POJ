@@ -1,14 +1,28 @@
 <script setup lang="ts">
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
+import { ref } from 'vue'
 
 const auth = useAuthStore()
 const router = useRouter()
 
-function logout() {
-  auth.signOut()
-  void router.replace({ name: 'login' })
+const leaving = ref(false)
+
+async function logout(all: boolean) {
+  if (leaving.value) return
+  if (all && !window.confirm('确定退出该账号的全部登录吗？')) return
+  leaving.value = true
+  try {
+    const confirmed = await auth.logout(all)
+    if (!confirmed) {
+      window.alert('本页已退出，但未能确认服务端撤销结果。其他设备或旧令牌可能仍可使用。')
+    }
+    if (!auth.token) await router.replace({ name: 'login' })
+  } finally {
+    leaving.value = false
+  }
 }
+
 </script>
 
 <template>
@@ -24,7 +38,12 @@ function logout() {
         </RouterLink>
         <div class="account">
           <span>{{ auth.user.nickname || auth.user.username }}</span>
-          <button type="button" class="secondary" @click="logout">退出登录</button>
+          <button type="button" class="secondary" :disabled="leaving" @click="logout(false)">
+            退出登录
+          </button>
+          <button type="button" class="secondary" :disabled="leaving" @click="logout(true)">
+            退出全部登录
+          </button>
         </div>
       </template>
     </nav>
