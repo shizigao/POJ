@@ -33,6 +33,7 @@ async function logout(all: boolean) {
       <template v-if="auth.user">
         <RouterLink :to="{ name: 'problems' }">题库</RouterLink>
         <RouterLink :to="{ name: 'submissions' }">我的提交</RouterLink>
+        <RouterLink :to="{ name: 'rankings' }">排行榜</RouterLink>
         <RouterLink v-if="auth.user.role === 'ADMIN'" :to="{ name: 'admin-problems' }">
           题目管理
         </RouterLink>

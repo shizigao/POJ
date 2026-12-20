@@ -28,47 +28,12 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 
 
 
-/**
- * Spring Security 安全配置类。
- *
- * 负责配置整个后端应用的身份认证、访问权限控制、密码加密以及 JWT 令牌的签发与验证。
- *
- * 主要功能：
- * 1. 配置 HTTP 请求的安全过滤规则，指定哪些接口允许匿名访问。
- * 2. 禁用基于 Session 的身份认证，采用基于 JWT 的无状态认证机制。
- * 3. 提供 BCrypt 密码编码器，用于用户密码的哈希存储与校验。
- * 4. 从应用配置中读取 JWT 密钥，并构建用于签名和验证的密钥对象。
- * 5. 配置 JWT 编码器，用于生成并签发 JWT。
- * 6. 配置 JWT 解码器，用于验证 JWT 的签名、签发者及有效时间等信息。
- *
- */
+
 @Configuration
 public class SecurityConfig {
 
 
-    /**
-     * 配置 Spring Security 的安全过滤器链。
-     *
-     * 安全过滤器链负责对进入后端的 HTTP 请求进行安全检查，
-     * 根据预先配置的规则决定是否允许请求访问目标接口。
-     *
-     * @param http Spring Security 提供的 HttpSecurity 配置构建器，
-     *             用于配置 CSRF 防护、Session 管理、请求授权以及认证机制等。
-     * @return 配置完成的 SecurityFilterChain 对象，
-     *         Spring Security 将使用该对象对匹配的 HTTP 请求进行安全过滤。
-     * @throws Exception 当安全过滤器链配置或构建失败时抛出异常。
-     *
-     * 示例：
-     * 输入：Spring 注入的 HttpSecurity 对象。
-     * 输出：配置完成的 SecurityFilterChain 对象。
-     *
-     * 该过滤器链处理请求时的具体效果：
-     * GET /health                  -> 无须登录，允许访问。
-     * POST /api/auth/register      -> 无须登录，允许访问。
-     * POST /api/auth/login         -> 无须登录，允许访问。
-     * GET /api/problems（无 JWT）   -> 认证失败，通常返回 HTTP 401。
-     * GET /api/problems（有效 JWT） -> 通过身份认证，继续执行后续处理逻辑。
-     */
+
     @Bean
     @Order(2)
     SecurityFilterChain securityFilterChain(

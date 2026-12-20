@@ -7,7 +7,18 @@
     <title>pojfrontend</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <main class="page-shell">
+        <div class="panel login-panel">
+          <p id="boot-message" role="status">正在检查登录状态…</p>
+          <div id="boot-actions" hidden>
+            <button id="boot-retry" type="button">重试</button>
+            <button id="boot-forget" type="button" class="secondary">清除本页登录记录</button>
+            <p class="notice">清除本地记录不会撤销服务器上的令牌。</p>
+          </div>
+        </div>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

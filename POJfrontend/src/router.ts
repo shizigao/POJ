@@ -10,6 +10,7 @@ import AdminProblemListView from "./views/AdminProblemListView.vue";
 import AdminProblemFormView from "./views/AdminProblemFormView.vue";
 import AdminProblemDetailView from "./views/AdminProblemDetailView.vue";
 import RegisterView from "./views/RegisterView.vue";
+import RankingView from "./views/RankingView.vue";
 
 export const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -39,6 +40,12 @@ export const router = createRouter({
       path: "/submissions/:id",
       name: "submission-detail",
       component: SubmissionDetailView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: "/rankings",
+      name: "rankings",
+      component: RankingView,
       meta: { requiresAuth: true },
     },
     {

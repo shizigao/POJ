@@ -98,3 +98,16 @@ export interface AdminProblemDetail {
   updatedAt: string;
   testCases: (CreateProblemTestCase & { caseNo: number })[];
 }
+
+
+export interface RankingEntry {
+  rank: number
+  userId: string
+  displayName: string
+  solved: number
+}
+
+export interface Ranking {
+  top: RankingEntry[]
+  me: RankingEntry | null
+}

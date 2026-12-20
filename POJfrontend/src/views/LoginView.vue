@@ -10,6 +10,7 @@ const router = useRouter()
 
 const username = ref('')
 const password = ref('')
+const remember = ref(false)
 const submitting = ref(false)
 const error = ref('')
 
@@ -21,7 +22,10 @@ async function submit() {
 
   try {
     try {
-      await auth.signIn(username.value.trim(), password.value)
+      const stored = await auth.signIn(username.value.trim(), password.value, remember.value)
+      if (!stored) {
+        window.alert('登录成功，但浏览器未能更新本地记录。请检查站点存储权限。')
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         error.value = '用户名或密码错误，请重试。'
@@ -64,6 +68,11 @@ async function submit() {
 
       <label for="password">密码</label>
       <input id="password" v-model="password" type="password" autocomplete="current-password" required />
+
+      <label class="remember-option">
+        <input v-model="remember" type="checkbox" />
+        在本标签页刷新后保持登录（本次登录最多 30 分钟）
+      </label>
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <button type="submit" :disabled="submitting">
