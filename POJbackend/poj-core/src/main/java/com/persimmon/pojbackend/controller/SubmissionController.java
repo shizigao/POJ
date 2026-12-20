@@ -1,6 +1,7 @@
 package com.persimmon.pojbackend.controller;
 
 import com.persimmon.pojbackend.dto.CreateSubmissionRequest;
+import com.persimmon.pojbackend.service.SubmissionRateLimiter;
 import com.persimmon.pojbackend.service.SubmissionService;
 import com.persimmon.pojbackend.vo.PageVO;
 import com.persimmon.pojbackend.vo.SubmissionCreatedVO;
@@ -25,9 +26,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 public class SubmissionController {
     private final SubmissionService submissions;
+    private final SubmissionRateLimiter limiter;
 
-    public SubmissionController(SubmissionService submissions) {
+    public SubmissionController(SubmissionService submissions, SubmissionRateLimiter limiter) {
         this.submissions = submissions;
+        this.limiter = limiter;
     }
 
     @PostMapping("/api/problems/{id}/submissions")
@@ -35,7 +38,15 @@ public class SubmissionController {
             @PathVariable("id") @Positive long problemId,
             @Valid @RequestBody CreateSubmissionRequest request,
             JwtAuthenticationToken authentication) {
-        SubmissionCreatedVO result = submissions.create(userId(authentication), problemId, request);
+        long uid = userId(authentication);
+        long wait = limiter.retryAfterSeconds(uid);
+        if (wait > 0) {
+            // 空响应体保留原有成功返回类型，重试时间放在标准响应头中。
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .header("Retry-After", Long.toString(wait))
+                    .build();
+        }
+        SubmissionCreatedVO result = submissions.create(uid, problemId, request);
         return ResponseEntity.created(URI.create("/api/submissions/" + result.id())).body(result);
     }
 
