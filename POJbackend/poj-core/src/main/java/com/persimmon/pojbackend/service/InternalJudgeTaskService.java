@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.context.ApplicationEventPublisher;
+
 
 @Service
 public class InternalJudgeTaskService {
@@ -27,15 +29,19 @@ public class InternalJudgeTaskService {
     private final SubmissionMapper submissions;
     private final ProblemMapper problems;
     private final ProblemTestCaseMapper testCases;
+    private final ApplicationEventPublisher events;
 
     public InternalJudgeTaskService(
             SubmissionMapper submissions,
             ProblemMapper problems,
-            ProblemTestCaseMapper testCases) {
+            ProblemTestCaseMapper testCases,
+            ApplicationEventPublisher events) {
         this.submissions = submissions;
         this.problems = problems;
         this.testCases = testCases;
+        this.events = events;
     }
+
 
     public void recoverExpired() {
         submissions.recoverExpired();
@@ -53,6 +59,8 @@ public class InternalJudgeTaskService {
         if (submissions.claimForWorker(id, claimToken.toString()) != 1) {
             return null;
         }
+        events.publishEvent(new SubmissionChanged(id));
+
 
         Submission submission = submissions.selectById(id);
         Problem problem = problems.selectById(submission.getProblemId());
@@ -87,6 +95,7 @@ public class InternalJudgeTaskService {
         String status = request.status().name();
 
         if (submissions.finishWorkerClaim(id, claimToken, status) == 1) {
+            events.publishEvent(new SubmissionChanged(id));
             return;
         }
 

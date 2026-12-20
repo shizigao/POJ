@@ -10,6 +10,12 @@ spring:
       server:
         webflux:
           routes:
+            - id: poj-submission-events
+              order: -10
+              uri: "${POJ_SSE_URI:lb://poj-core}"
+              predicates:
+                - Path=/api/submissions/{id}/events
+                - Method=GET
             - id: poj-api
               uri: lb://poj-core
               predicates:

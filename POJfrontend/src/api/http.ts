@@ -19,7 +19,7 @@ export function setUnauthorizedHandler(handler: (requestToken: string) => void) 
 export async function request(path: string, options: ApiOptions = {}): Promise<Response> {
   const { token, ...init } = options
   const headers = new Headers(init.headers)
-  headers.set('Accept', 'application/json')
+  if (!headers.has('Accept')) headers.set('Accept', 'application/json')
 
   if (token) headers.set('Authorization', `Bearer ${token}`)
 

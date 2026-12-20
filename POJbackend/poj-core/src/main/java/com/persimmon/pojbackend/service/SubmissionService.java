@@ -61,6 +61,18 @@ public class SubmissionService {
         return PageVO.from(result, SubmissionSummaryVO::from);
     }
 
+    // 只取状态。提交 ID 和当前用户 ID 必须同时匹配。
+    public String statusOfMine(long userId, long submissionId) {
+        Submission row = submissions.selectOne(Wrappers.<Submission>lambdaQuery()
+                .select(Submission::getStatus)
+                .eq(Submission::getId, submissionId)
+                .eq(Submission::getUserId, userId));
+        if (row == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "提交记录不存在");
+        }
+        return row.getStatus();
+    }
+
     public SubmissionDetailVO getMine(long userId, long submissionId) {
         Submission row = submissions.selectOne(Wrappers.<Submission>lambdaQuery()
                 .eq(Submission::getId, submissionId)

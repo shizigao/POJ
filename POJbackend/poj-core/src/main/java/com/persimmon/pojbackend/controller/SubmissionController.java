@@ -22,16 +22,36 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import com.persimmon.pojbackend.service.SubmissionStreams;
+import org.springframework.http.MediaType;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
 
 @RestController
 public class SubmissionController {
     private final SubmissionService submissions;
     private final SubmissionRateLimiter limiter;
+    private final SubmissionStreams streams;
 
-    public SubmissionController(SubmissionService submissions, SubmissionRateLimiter limiter) {
+    public SubmissionController(SubmissionService submissions, SubmissionRateLimiter limiter,
+                                SubmissionStreams streams) {
         this.submissions = submissions;
         this.limiter = limiter;
+        this.streams = streams;
     }
+
+    @GetMapping(value = "/api/submissions/{id}/events",
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> events(
+            @PathVariable("id") @Positive long id, JwtAuthenticationToken authentication) {
+        SseEmitter emitter = streams.open(userId(authentication), id, authentication.getToken());
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_EVENT_STREAM)
+                .header("Cache-Control", "no-store, no-transform")
+                .header("X-Accel-Buffering", "no")
+                .body(emitter);
+    }
+
 
     @PostMapping("/api/problems/{id}/submissions")
     public ResponseEntity<SubmissionCreatedVO> create(

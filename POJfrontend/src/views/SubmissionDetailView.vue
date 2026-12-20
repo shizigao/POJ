@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ApiError, requestJson } from '../api/http'
-import type { SubmissionDetail, SubmissionStatus } from '../api/types'
+import type { SubmissionDetail } from '../api/types'
+import { watchSubmission, inProgress as isInProgress } from '../api/submissionEvents'
 import { useAuthStore } from '../stores/auth'
 import { pageQuery, readPage } from '../utils/pageQuery'
 import { submissionStatusLabel } from '../utils/submissionStatus'
@@ -24,57 +25,88 @@ const listQuery = computed(() => ({ page: route.query.page }))
 const submissionListQuery = computed(() => pageQuery(readPage(route.query.submissionPage)))
 const status = computed(() => detail.value?.submission.status)
 
-function isInProgress(value: SubmissionStatus | undefined) {
-    return value === 'PENDING' || value === 'RUNNING'
-}
+const connection = ref('')
 
 watch(
-    [submissionId, retryCount],
-    ([id], _oldValues, onCleanup) => {
-        const token = auth.token
-        if (!token) return
+    [submissionId, retryCount, () => auth.token],
+    ([id, , token], _oldValues, onCleanup) => {
+      detail.value = null
+      error.value = ''
+      connection.value = ''
+      loading.value = false
+      if (!token || !id) return
 
-        const controller = new AbortController()
-        let timer: number | undefined
+      const controller = new AbortController()
+      const signal = controller.signal
+      const current = () => !signal.aborted && auth.token === token
+      let timer: number | undefined
+      let failures = 0
+      onCleanup(() => {
+        controller.abort()
+        window.clearTimeout(timer)
+      })
 
-        onCleanup(() => {
-            controller.abort()
-            if (timer !== undefined) window.clearTimeout(timer)
-        })
-
-        if (detail.value?.submission.id !== id) detail.value = null
+      async function refresh() {
+        if (!current() || !token) return
         loading.value = detail.value === null
-        error.value = ''
-
-        const refresh = async () => {
-            if (controller.signal.aborted || auth.token !== token) return
-
-            try {
-                const data = await requestJson<SubmissionDetail>(
-                    `/api/submissions/${encodeURIComponent(id)}`,
-                    { token, signal: controller.signal },
-                )
-                if (controller.signal.aborted || auth.token !== token) return
-
-                detail.value = data
-                if (isInProgress(data.submission.status)) {
-                    timer = window.setTimeout(() => void refresh(), POLL_DELAY_MS)
-                }
-            } catch (err) {
-                if (controller.signal.aborted || auth.token !== token) return
-
-                if (err instanceof ApiError && (err.status === 404 || err.status === 400)) {
-                    detail.value = null
-                    error.value = '该提交不存在或当前账号无法查看。'
-                } else {
-                    error.value = '暂时无法获取结果。请点击重试。'
-                }
-            } finally {
-                if (!controller.signal.aborted) loading.value = false
-            }
+        try {
+          // 初次进入、断线重连和降级轮询统一走这次权威查询。
+          const data = await requestJson<SubmissionDetail>(
+              `/api/submissions/${encodeURIComponent(id)}`,
+              { token, signal, cache: 'no-store' },
+          )
+          if (!current()) return
+          detail.value = data
+        } catch (err) {
+          if (!current()) return
+          if (err instanceof ApiError && (err.status === 404 || err.status === 400)) {
+            detail.value = null
+            error.value = '该提交不存在或当前账号无法查看。'
+          } else {
+            error.value = '暂时无法查询提交，请点击重试。'
+          }
+          return
+        } finally {
+          if (current()) loading.value = false
         }
 
-        void refresh()
+        if (!isInProgress(detail.value.submission.status)) return
+
+        if (failures >= 3) {
+          connection.value = '实时连接暂不可用，每 5 秒查询一次。'
+          timer = window.setTimeout(() => void refresh(), 5000)
+          return
+        }
+
+        connection.value = '正在连接实时判题服务…'
+        const started = Date.now()
+        try {
+          await watchSubmission(id, token, signal, next => {
+            if (!current() || !detail.value) return
+            detail.value.submission.status = next
+            connection.value = '实时连接已建立，等待判题完成。'
+          })
+        } catch (err) {
+          if (!current()) return
+          if (err instanceof ApiError && err.status === 404) {
+            detail.value = null
+            error.value = '该提交不存在或当前账号无法查看。'
+            return
+          }
+          // 其他流错误和未到终态的正常 EOF 都走下面的补查。
+        }
+        if (!current() || !isInProgress(detail.value?.submission.status)) return
+
+        // 持续超过 30 秒的连接结束视为正常轮换，不累计成连续短失败。
+        failures = Date.now() - started >= 30000 ? 0 : failures + 1
+        const delay = failures >= 3 ? 5000 : failures === 2 ? 2000 : 1000
+        connection.value = failures >= 3
+            ? '实时连接暂不可用，每 5 秒查询一次。'
+            : '连接中断，正在准备补查…'
+        timer = window.setTimeout(() => void refresh(), delay)
+      }
+
+      void refresh()
     },
     { immediate: true },
 )
