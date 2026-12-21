@@ -5,11 +5,41 @@ import { ApiError, requestJson } from '../api/http'
 import type { ProblemDetail, SubmissionCreated } from '../api/types'
 import { useAuthStore } from '../stores/auth'
 
-const STARTER_CODE = `public class Main {
+type Language = 'JAVA' | 'CPP' | 'PYTHON'
+
+const labels: Record<Language, string> = {
+  JAVA: 'Java 21',
+  CPP: 'C++17',
+  PYTHON: 'Python 3.12',
+}
+
+function newDrafts(): Record<Language, string> {
+  return {
+    JAVA: `public class Main {
     public static void main(String[] args) {
     }
 }
-`
+`,
+    CPP: `#include <iostream>
+
+int main() {
+    return 0;
+}
+`,
+    PYTHON: `# 从标准输入读取，向标准输出写入
+`,
+  }
+}
+
+const language = ref<Language>('JAVA')
+const drafts = ref(newDrafts())
+
+// v-model 对可写计算属性赋值时会调用 set，只改当前语言的草稿。
+const sourceCode = computed({
+  get: () => drafts.value[language.value],
+  set: (value: string) => { drafts.value[language.value] = value },
+})
+
 const MAX_SOURCE_LENGTH = 20_000
 
 const auth = useAuthStore()
@@ -17,7 +47,6 @@ const route = useRoute()
 const router = useRouter()
 
 const problem = ref<ProblemDetail | null>(null)
-const sourceCode = ref(STARTER_CODE)
 const loading = ref(false)
 const loadError = ref('')
 const retryCount = ref(0)
@@ -43,7 +72,8 @@ watch(
         })
 
         problem.value = null
-        sourceCode.value = STARTER_CODE
+        language.value = 'JAVA'
+        drafts.value = newDrafts()
         loading.value = true
         loadError.value = ''
         submitting.value = false
@@ -77,7 +107,7 @@ async function submit() {
 
     submitError.value = ''
     if (!sourceCode.value.trim() || sourceCode.value.length > MAX_SOURCE_LENGTH) {
-        submitError.value = '请输入 Java 代码，长度不能超过 20,000。'
+        submitError.value = '请输入代码，长度不能超过 20,000。'
         return
     }
 
@@ -93,7 +123,7 @@ async function submit() {
                 token,
                 signal: controller.signal,
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ language: 'JAVA', sourceCode: sourceCode.value }),
+                body: JSON.stringify({ language: language.value, sourceCode: sourceCode.value }),
             },
         )
         if (controller.signal.aborted || problemId.value !== routeId || auth.token !== token) return
@@ -155,8 +185,15 @@ async function submit() {
             </article>
 
             <section class="panel" aria-labelledby="submit-title">
-                <h2 id="submit-title">提交 Java 代码</h2>
+                <h2 id="submit-title">提交代码</h2>
                 <form class="code-form" @submit.prevent="submit">
+                    <label for="language">编程语言</label>
+                    <select id="language" v-model="language" :disabled="submitting"
+                            @change="submitError = ''">
+                        <option v-for="(label, code) in labels" :key="code" :value="code">
+                            {{ label }}
+                        </option>
+                    </select>
                     <label for="source-code">源代码</label>
                     <textarea id="source-code" v-model="sourceCode" class="source-editor" :maxlength="MAX_SOURCE_LENGTH"
                         :disabled="submitting" rows="18" spellcheck="false" autocapitalize="off" required></textarea>

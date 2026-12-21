@@ -18,37 +18,11 @@ import java.nio.channels.FileLock;
 import java.nio.file.StandardOpenOption;
 
 
-/**
- * 根据题目限制和测试用例评测一份 Java 提交。
- * 每份提交编译一次，再为每个用例创建独立的运行容器，遇到首个失败就返回结果。
- */
+
 @Component
-public class DockerJavaJudge {
-    /** 编译阶段每个输出流的上限。标准输出用于传回 JAR，标准错误用于传递编译诊断。 */
+public class DockerJudge {
     private static final int COMPILE_OUTPUT_LIMIT = 1024 * 1024;
-    /** 每个运行容器的标准输出和标准错误各自最多允许 128 KiB。 */
     private static final int RUN_OUTPUT_LIMIT = 128 * 1024;
-    /**
-     * 编译只读挂载的 Main.java，在容器临时目录生成类文件和 JAR。
-     * -proc:none 关闭 Java 注解处理，避免在编译阶段运行注解处理器。
-     * 65 表示编译失败或缺少期望的 Main.class，70 表示准备目录或打包失败。
-     * 最后把 JAR 原始字节写入标准输出，供 Worker 在宿主机保存。
-     */
-    private static final String COMPILE = """
-            mkdir /tmp/classes || exit 70
-            /opt/java/openjdk/bin/javac -encoding UTF-8 -proc:none -d /tmp/classes /Main.java || exit 65
-            test -f /tmp/classes/Main.class || exit 65
-            /opt/java/openjdk/bin/jar --create --file /tmp/program.jar -C /tmp/classes . || exit 70
-            exec /bin/cat /tmp/program.jar
-            """;
-    /**
-     * 以 Main 为入口运行编译产物，把当前用例文件重定向到 Java 的标准输入。
-     * JVM 按 1 个可用处理器设置运行参数，初始堆为 8 MiB，并关闭性能数据文件。
-     */
-    private static final String RUN = """
-            exec /opt/java/openjdk/bin/java -Dfile.encoding=UTF-8 -XX:ActiveProcessorCount=1 \
-                -XX:-UsePerfData -Xms8m -cp /program.jar Main < /stdin.txt
-            """;
 
 
     private final DockerRunner docker;
@@ -61,15 +35,19 @@ public class DockerJavaJudge {
     private FileChannel lockChannel;
     private FileLock workerLock;
 
-    public DockerJavaJudge(DockerRunner docker,
-                           @Value("${poj.judge.work-root}") String workRoot,
-                           @Value("${poj.judge.worker-id}") String workerId,
-                           @Value("${poj.judge.fake:false}") boolean fake) {
+    private final LanguageRegistry languages;
+
+    public DockerJudge(DockerRunner docker, LanguageRegistry languages,
+                       @Value("${poj.judge.work-root}") String workRoot,
+                       @Value("${poj.judge.worker-id}") String workerId,
+                       @Value("${poj.judge.fake:false}") boolean fake) {
         this.docker = docker;
+        this.languages = languages;
         this.workRoot = Path.of(workRoot).toAbsolutePath().normalize();
         this.workerId = workerId;
         this.fake = fake;
     }
+
 
     @PostConstruct
     public void initialize() throws IOException, InterruptedException {
@@ -85,7 +63,7 @@ public class DockerJavaJudge {
             }
             if (!fake) {
                 docker.removeOrphans();
-                docker.checkImage();
+                docker.checkImages(languages.images());
             }
         } catch (IOException | InterruptedException | RuntimeException ex) {
             // 初始化失败的 Bean 不一定收到销毁回调，在这里主动关闭通道。
@@ -103,45 +81,50 @@ public class DockerJavaJudge {
     }
 
     public void checkImage() throws IOException, InterruptedException {
-        docker.checkImage();
+        docker.checkImages(languages.images());
     }
 
 
-    /**
-     * 用领取响应里的源码、限制和用例评测一份提交。
-     * 编译一次，每个用例启动一个运行容器，首个失败决定整份提交的结果。
-     */
+
     public JudgeVerdict evaluate(JudgeTask task) throws IOException, InterruptedException {
-        if (!"JAVA".equals(task.language()) || task.testCases().isEmpty()) {
+        JudgeLanguage language = languages.find(task.language());
+        if (language == null || task.testCases() == null || task.testCases().isEmpty()) {
             return JudgeVerdict.SYSTEM_ERROR;
         }
 
         Files.createDirectories(workRoot);
         Path work = Files.createTempDirectory(workRoot, "submission-");
-        Path source = work.resolve("Main.java");
-        Path program = work.resolve("program.jar");
+        Path source = work.resolve(language.sourceName());
+        Path program = work.resolve(language.artifactName());
         Path input = work.resolve("stdin.txt");
 
         try {
             Files.writeString(source, task.sourceCode(), StandardCharsets.UTF_8);
-            DockerRunner.Result compilation = docker.run(
-                    List.of(DockerRunner.readOnlyMount(source, "/Main.java")),
-                    COMPILE, 512, Duration.ofSeconds(20), COMPILE_OUTPUT_LIMIT);
-            if (compilation.timedOut() || compilation.overflow() || compilation.oomKilled()
-                    || compilation.exitCode() == 65) {
+            DockerRunner.Result compiled = docker.run(
+                    language.image(),
+                    List.of(DockerRunner.readOnlyMount(source, "/" + language.sourceName())),
+                    language.compileScript(), false,
+                    512, Duration.ofSeconds(20), COMPILE_OUTPUT_LIMIT);
+
+            // 延续当前 POJ 的判定策略。准备阶段资源超限也算 CE。
+            if (compiled.timedOut() || compiled.overflow() || compiled.oomKilled()
+                    || compiled.exitCode() == 65) {
                 return JudgeVerdict.CE;
             }
-            if (compilation.exitCode() != 0 || compilation.stdout().length == 0) {
+            if (compiled.exitCode() != 0 || compiled.stdout().length == 0) {
                 return JudgeVerdict.SYSTEM_ERROR;
             }
-            Files.write(program, compilation.stdout());
+            // 原样保存二进制，不能先转 String 再转回字节。
+            Files.write(program, compiled.stdout());
 
             for (JudgeTask.TestCase testCase : task.testCases()) {
                 Files.writeString(input, testCase.input(), StandardCharsets.UTF_8);
                 DockerRunner.Result run = docker.run(
-                        List.of(DockerRunner.readOnlyMount(program, "/program.jar"),
+                        language.image(),
+                        List.of(DockerRunner.readOnlyMount(program, "/" + language.artifactName()),
                                 DockerRunner.readOnlyMount(input, "/stdin.txt")),
-                        RUN, task.memoryLimitMb(), Duration.ofMillis(task.timeLimitMs()),
+                        language.runScript(), language.needsExecDir(),
+                        task.memoryLimitMb(), Duration.ofMillis(task.timeLimitMs()),
                         RUN_OUTPUT_LIMIT);
                 JudgeVerdict verdict = check(run, testCase.expectedOutput());
                 if (verdict != JudgeVerdict.AC) {
@@ -157,15 +140,8 @@ public class DockerJavaJudge {
         }
     }
 
-    /**
-     * 将一次运行的状态和标准输出转换为单个用例的判题结果。
-     * 例如退出码为 0、三个异常标志均为 false，标准输出为 {@code "5\r\n"}，
-     * 预期为 {@code "5\n"}，返回 AC。
-     *
-     * @param run 容器报告的异常标志、退出码和标准输出字节
-     * @param expected 数据库保存的该用例预期输出
-     * @return OLE、TLE 或 RE 等运行结果，正常退出时根据输出返回 AC 或 WA
-     */
+
+
     static JudgeVerdict check(DockerRunner.Result run, String expected) {
         // 先判输出超限，再判超时、内存超限或异常退出。只有正常退出才比较答案。
         if (run.overflow()) {

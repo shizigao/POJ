@@ -93,7 +93,7 @@ public class SubmissionStreams {
                 if (tick) {
                     ticks++;
                     emitter.send(SseEmitter.event().comment("ping"));
-                    // 每三轮补查一次，防止 Redis 通知丢失后页面卡住。
+                    // 每三轮补查一次题目状态，防止 Redis 通知丢失后页面卡住。
                     if (ticks % 3 != 0) return;
                 }
                 String status = submissions.statusOfMine(uid, id);

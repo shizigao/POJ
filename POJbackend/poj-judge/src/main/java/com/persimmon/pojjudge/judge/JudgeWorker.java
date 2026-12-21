@@ -29,7 +29,7 @@ public class JudgeWorker {
     private enum Outcome { ACK, RETRY, DEAD }
 
     private final InternalJudgeClient core;
-    private final DockerJavaJudge judge;
+    private final DockerJudge judge;
     private final ConfirmedJudgeSender sender;
     private final boolean fake;
 
@@ -37,7 +37,7 @@ public class JudgeWorker {
     private final String workerId;
     private final AtomicInteger evaluating = new AtomicInteger();
 
-    public JudgeWorker(InternalJudgeClient core, DockerJavaJudge judge,
+    public JudgeWorker(InternalJudgeClient core, DockerJudge judge,
                        ConfirmedJudgeSender sender,
                        @Value("${poj.judge.fake:false}") boolean fake,
                        @Value("${poj.judge.parallelism}") int parallelism,

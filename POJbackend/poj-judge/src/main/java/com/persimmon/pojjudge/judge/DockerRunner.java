@@ -38,23 +38,13 @@ public class DockerRunner {
             "{{.State.Status}}|{{.State.StartedAt}}|{{.State.FinishedAt}}|"
                     + "{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.State.Error}}";
 
-    /** 编译和运行共用的本地镜像引用。 */
-    private final String image;
-
-    /**
-     * 保存 Spring 注入的镜像引用，供后续创建容器时使用。
-     * 例如传入 {@code eclipse-temurin:21-jdk-jammy}，得到使用该镜像的执行器。
-     *
-     * @param image 判题配置中的镜像名和标签
-     */
-    public DockerRunner(@Value("${poj.judge.image}") String image,
-                        @Value("${poj.judge.worker-id}") String workerId) {
+    public DockerRunner(@Value("${poj.judge.worker-id}") String workerId) {
         if (!workerId.matches("[a-zA-Z0-9_-]{1,40}")) {
             throw new IllegalArgumentException("Invalid poj.judge.worker-id");
         }
-        this.image = image;
         this.workerLabel = "com.persimmon.poj.judge=" + workerId;
     }
+
 
     /**
      * 创建并运行单个容器，采集结果后尝试删除该容器。
@@ -70,8 +60,9 @@ public class DockerRunner {
      * @throws IOException Docker 命令、状态检查、输出采集或容器清理失败
      * @throws InterruptedException 当前线程等待 Docker 命令时被中断
      */
-    public Result run(List<String> mounts, String script, int memoryMb,
-                      Duration timeLimit, int outputLimit) throws IOException, InterruptedException {
+    public Result run(String image, List<String> mounts, String script, boolean execDir,
+                      int memoryMb, Duration timeLimit, int outputLimit)
+            throws IOException, InterruptedException {
         // 每次运行都使用独立名字，后续 start、inspect 和 rm 都指向同一容器。
         String name = "poj-judge-" + UUID.randomUUID();
         List<String> create = new ArrayList<>(List.of(
@@ -87,6 +78,11 @@ public class DockerRunner {
                 "--tmpfs", "/tmp:size=16m,mode=1777,noexec,nosuid,nodev",
                 "--workdir", "/tmp", "--entrypoint", "/bin/sh"));
         for (String mount : mounts) {
+            // 默认 /tmp 仍然 noexec。只有 C++ 用例容器需要执行机器码。
+            if (execDir) {
+                create.addAll(List.of("--tmpfs",
+                        "/poj-exec:rw,exec,nosuid,nodev,size=4m,mode=1777"));
+            }
             create.add("--mount");
             create.add(mount);
         }
@@ -157,10 +153,12 @@ public class DockerRunner {
         }
     }
 
-    /** 只读检查 Docker 引擎和本地判题镜像，运行期间可以安全调用。 */
-    public void checkImage() throws IOException, InterruptedException {
-        control(List.of("image", "inspect", "--format", "{{.Id}}", image), "image inspect");
+    public void checkImages(List<String> images) throws IOException, InterruptedException {
+        List<String> args = new ArrayList<>(List.of("image", "inspect", "--format", "{{.Id}}"));
+        args.addAll(images);
+        control(args, "image inspect " + images);
     }
+
 
     /**
      * 读取容器最近一次运行的引擎状态。

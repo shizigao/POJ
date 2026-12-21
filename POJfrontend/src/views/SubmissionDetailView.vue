@@ -8,7 +8,6 @@ import { useAuthStore } from '../stores/auth'
 import { pageQuery, readPage } from '../utils/pageQuery'
 import { submissionStatusLabel } from '../utils/submissionStatus'
 
-const POLL_DELAY_MS = 1500
 
 const auth = useAuthStore()
 const route = useRoute()

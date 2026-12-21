@@ -57,3 +57,6 @@ poj:
     fake: ${POJ_JUDGE_FAKE:false}
     work-root: ${POJ_JUDGE_WORK_ROOT:./target/poj-judge-work}
     image: ${POJ_JUDGE_IMAGE:eclipse-temurin:21-jdk-jammy}
+    cpp-image: ${POJ_JUDGE_CPP_IMAGE:gcc:14-trixie}
+    python-image: ${POJ_JUDGE_PYTHON_IMAGE:python:3.12-slim-bookworm}
+

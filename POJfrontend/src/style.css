@@ -301,3 +301,15 @@ h1 {
 }
 
 .admin-form button { justify-self: start; }
+
+
+.code-form select {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #9cac9f;
+  border-radius: 8px;
+  padding: 0.55rem 0.7rem;
+}
